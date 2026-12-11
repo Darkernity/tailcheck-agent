@@ -1,0 +1,108 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TailCheck Agent — Solana token due diligence</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0B0E11;color:#E6EDF3;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1360px;margin:auto;padding:16px}h1{font-size:20px;margin:0}h2{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#9AA5B4;margin:0 0 8px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.muted{color:#9AA5B4}.small{font-size:11px}
+header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+.panel{background:#12161C;border:1px solid #232B36;border-radius:6px;padding:12px 14px;margin-bottom:12px}
+form{display:flex;gap:8px}input{flex:1;height:40px;background:#0E1217;color:#E6EDF3;border:1px solid #354254;border-radius:4px;padding:0 10px;font-family:ui-monospace,Menlo,monospace}
+button{height:40px;padding:0 14px;background:#16C784;border:0;border-radius:4px;font-weight:700;cursor:pointer}
+.chip{height:28px;background:#181E27;color:#E6EDF3;border:1px solid #232B36;font-weight:600;margin:8px 6px 0 0}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:#0E1217;border:1px solid #232B36;border-radius:4px;padding:8px}.kpi b{font-size:15px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:6px 10px;border-bottom:1px solid #232B36;text-align:left;vertical-align:top}
+th{color:#647082;font-size:11px;text-transform:uppercase}.r{text-align:right}.wrap{overflow-x:auto}.grid>div{min-width:0}td.mono{word-break:break-all}
+.pill{display:inline-block;padding:3px 9px;border-radius:4px;font-weight:800;font-size:12px}
+.LOWER_RISK{background:rgba(22,199,132,.12);color:#16C784}.CAUTION{background:rgba(240,185,11,.12);color:#F0B90B}
+.HIGH_RISK,.SEVERE_RISK{background:rgba(234,57,67,.12);color:#EA3943}
+.INSUFFICIENT_EVIDENCE{background:#1E1912;color:#F0B90B;border:1px solid #D97706}
+.up{color:#16C784}.down{color:#EA3943}#err{display:none;border:1px solid #EA3943;background:rgba(234,57,67,.08)}
+a{color:#3B82F6}ol{margin:4px 0;padding-left:20px}footer{color:#9AA5B4;padding:12px 0}
+@media(max-width:768px){main{padding:12px}.grid{grid-template-columns:1fr}form{flex-direction:column}button,input{min-height:44px}}
+</style></head><body><main>
+<header><div><h1>TailCheck Agent</h1><div class="muted">Read-only due diligence for Solana's long tail. Deterministic rules, explicit uncertainty, evidence you can verify — and a refusal when the evidence is not there.</div></div>
+<div class="small muted">Data by <a href="https://www.coingecko.com/en/api">CoinGecko API</a> · <a href="/llms.txt">Agent API</a></div></header>
+<section class="panel"><form id="f"><input id="q" placeholder="Solana mint address, ticker, or CoinGecko id — e.g. BONK" autocomplete="off">
+<button id="go">Run due diligence</button></form><div id="examples"></div>
+<div class="small muted" style="margin-top:8px">The mint is the identity. If a ticker maps to several Solana mints, TailCheck asks you to choose instead of guessing.</div></section>
+<section class="panel" id="err"></section><div id="out"></div>
+<section class="panel"><h2>Solana ecosystem — largest by market cap (live)</h2><div id="markets" class="muted">Loading live CoinGecko data…</div></section>
+<footer>Data by CoinGecko API. TailCheck verdicts and risk scores are computed independently by TailCheck Agent from retrieved data; they are not CoinGecko ratings or fields, and not financial advice. Read-only: no wallet, no signatures, no trades.</footer>
+</main><script>
+const $=s=>document.querySelector(s), esc=s=>String(s??'—').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const usd=v=>v==null?'—':'$'+Number(v).toLocaleString('en-US',{maximumFractionDigits:Number(v)<1?8:0});
+const pct=v=>v==null?'—':`<span class="${v>=0?'up':'down'}">${v>=0?'+':''}${Number(v).toFixed(2)}%</span>`;
+const EXAMPLES=[['BONK','DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'],['JUP','JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'],['RAY','4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R'],['WIF','EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm']];
+$('#examples').innerHTML=EXAMPLES.map(e=>`<button class="chip" data-q="${e[1]}">${e[0]} mint</button>`).join('')+'<span class="small muted">mints verified against CoinGecko platforms.solana</span>';
+document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{$('#q').value=b.dataset.q;run()});
+let runId=0;
+async function run(){const q=$('#q').value.trim();if(!q)return;const id=++runId;
+ history.replaceState(null,'','/?q='+encodeURIComponent(q)+'&auto=1');
+ $('#err').style.display='none';$('#out').innerHTML='<section class="panel muted">Agent running: resolving mint → calling CoinGecko onchain tools → applying versioned rules…</section>';
+ $('#go').disabled=true;
+ try{const r=await fetch('/api/verdict?q='+encodeURIComponent(q));const d=await r.json();if(id!==runId)return;
+  if(r.status===409){$('#out').innerHTML=`<section class="panel"><h2>Ambiguous ticker — choose a mint</h2><p class="muted">Several Solana mints match. TailCheck will not guess.</p><div class="wrap"><table><tr><th>Coin</th><th>Symbol</th><th>Rank</th><th>Mint</th></tr>${d.candidates.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.symbol)}</td><td>${esc(c.market_cap_rank)}</td><td><a href="/?q=${c.mint}&auto=1" class="mono">${c.mint}</a></td></tr>`).join('')}</table></div></section>`;return}
+  if(!r.ok)throw new Error((d.error||r.status)+' '+(d.detail||''));
+  render(d);
+ }catch(e){if(id!==runId)return;$('#out').innerHTML='';const x=$('#err');x.style.display='block';
+  x.innerHTML=`<h2>Investigation failed — no score invented</h2><div class="mono">${esc(e.message)}</div><div class="muted small">${new Date().toISOString()} · upstream errors are shown, never replaced with sample data.</div>`}
+ finally{$('#go').disabled=false}}
+function render(d){const m=d.metrics,v=k=>m[k]?.value,t=d.token;
+ const kpi=(l,x)=>`<div class="kpi"><div class="small muted">${l}</div><b>${x}</b></div>`;
+ $('#out').innerHTML=`
+ <section class="panel"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+  <span style="font-size:18px;font-weight:600">${esc(t.name)} <span class="muted">${esc(t.symbol)}</span></span>
+  <span class="pill ${d.verdict}">${d.verdict}</span>
+  <b>${d.risk_score==null?'REFUSED (—)':'TailCheck risk '+d.risk_score+'/100'}</b>
+  <span class="muted">uncertainty: ${d.uncertainty.level} · coverage ${d.uncertainty.coverage}</span></div>
+  <div class="mono small" style="margin-top:6px">${d.mint}</div>
+  <p>${esc(d.report.summary)}</p>
+  ${d.public_notice?`<p class="down"><b>CoinGecko public notice:</b> ${esc(d.public_notice.replace(/<[^>]+>/g,''))}</p>`:''}
+  <div class="small muted">checked ${d.as_of} · rules ${d.rules_version} · snapshot sha256 <span class="mono">${d.snapshot_sha256.slice(0,16)}…</span> · score is TailCheck's own, not a CoinGecko field</div></section>
+ <div class="grid"><div>
+  <section class="panel"><h2>Agent trace</h2>
+   <b>Plan</b><ol>${d.report.plan.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
+   <b>Tools called</b><div class="wrap"><table><tr><th>Endpoint</th><th>Status</th><th class="r">ms</th></tr>
+   ${d.tools_called.map(c=>`<tr><td class="mono small">${esc(c.endpoint)}</td><td>${c.status}</td><td class="r">${c.ms}</td></tr>`).join('')}</table></div>
+   <b>What would change my mind</b><ol>${d.what_would_change_my_mind.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
+   <b>Gaps / uncertainty</b><ol>${(d.gaps.length?d.gaps:['none']).map(x=>`<li>${esc(x)}</li>`).join('')}</ol></section>
+  <section class="panel"><h2>Solana DEX pools (page 1, deepest first)</h2><div class="wrap"><table>
+   <tr><th>DEX / pair</th><th class="r">Liquidity</th><th class="r">24h vol</th><th class="r">5m</th><th class="r">1h</th><th class="r">24h</th><th>Created</th></tr>
+   ${d.pools.map((p,i)=>`<tr><td>${i?'':'<b>PRIMARY</b> '}${esc(p.dex)} · ${esc(p.name)}<div class="mono small muted">${esc(p.address)}</div></td>
+   <td class="r">${usd(p.reserve_in_usd)}</td><td class="r">${usd(p.volume_usd?.h24)}</td>
+   <td class="r">${pct(+p.price_change_percentage?.m5)}</td><td class="r">${pct(+p.price_change_percentage?.h1)}</td>
+   <td class="r">${pct(+p.price_change_percentage?.h24)}</td><td class="small">${esc(p.pool_created_at)}</td></tr>`).join('')}</table></div></section>
+  <section class="panel"><h2>Evidence ledger — every point, every number's provenance</h2><div class="wrap"><table>
+   <tr><th>Rule</th><th class="r">Observed</th><th>Scale</th><th class="r">Points</th><th>Endpoint / field / fetched</th></tr>
+   ${d.evidence.map(e=>`<tr><td><b>${esc(e.rule)}</b>${e.note?`<div class="small muted">${esc(e.note)}</div>`:''}</td>
+   <td class="r mono">${esc(e.observed)}</td><td class="small">${esc(e.threshold)}</td><td class="r"><b>${e.points}</b></td>
+   <td class="mono small muted">${esc(e.endpoint)}<br>${esc(e.field)}<br>${esc(e.fetched_at)}</td></tr>`).join('')}</table></div></section>
+ </div><div>
+  <section class="panel"><h2>Market (CoinGecko onchain)</h2><div class="kpis">
+   ${kpi('Price',usd(v('price_usd')))}${kpi('DEX liquidity',usd(v('total_reserve_in_usd')))}
+   ${kpi('Market cap',usd(v('market_cap_usd')))}${kpi('FDV',usd(v('fdv_usd')))}
+   ${kpi('24h volume',usd(v('volume_h24_usd')))}${kpi('Vol / mcap',v('volume_to_mcap')==null?'—':(v('volume_to_mcap')*100).toFixed(3)+'%')}
+   ${kpi('CoinGecko rank',esc(v('coingecko_market_cap_rank')))}${kpi('GT score',v('gt_score')?.toFixed(1)??'—')}</div></section>
+  <section class="panel"><h2>Holders / Solana authority</h2><table>
+   ${[['Mint authority',v('mint_authority')==='no'?'REVOKED':v('mint_authority')==='yes'?'ACTIVE':'UNVERIFIED'],
+      ['Freeze authority',v('freeze_authority')==='no'?'REVOKED':v('freeze_authority')==='yes'?'ACTIVE':'UNVERIFIED'],
+      ['Honeypot check',v('is_honeypot')??'UNVERIFIED'],['Holders',v('holder_count')?.toLocaleString()],
+      ['Top 1',v('top_1_holder_pct')!=null?v('top_1_holder_pct')+'%':null],
+      ['Top 10',v('top_10_holder_pct')!=null?v('top_10_holder_pct')+'%':null],
+      ['Developer holding',v('developer_holding_pct')!=null?v('developer_holding_pct')+'%':null],
+      ['Oldest pool (days)',v('oldest_pool_age_days')],['Pools (page 1)',v('pools_on_page_1')]]
+     .map(r=>`<tr><td class="muted">${r[0]}</td><td class="r"><b>${esc(r[1])}</b></td></tr>`).join('')}</table>
+   <div class="small muted">UNVERIFIED is never shown as safe. Holder shares include exchange/pool wallets.</div></section>
+  <section class="panel"><h2>Call this agent</h2><div class="mono small" style="white-space:pre-wrap">curl "${
+    location.origin}/api/verdict?q=${d.mint}"</div></section>
+ </div></div>`}
+$('#f').onsubmit=e=>{e.preventDefault();run()};
+fetch('/api/markets').then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
+ $('#markets').innerHTML=`<div class="wrap"><table><tr><th>#</th><th>Coin</th><th class="r">Price</th><th class="r">24h</th><th class="r">Market cap</th></tr>
+ ${d.coins.map(c=>`<tr><td>${c.market_cap_rank}</td><td><b>${esc(c.name)}</b> <span class="muted">${esc(c.symbol.toUpperCase())}</span></td>
+ <td class="r">${usd(c.current_price)}</td><td class="r">${pct(c.price_change_percentage_24h)}</td><td class="r">${usd(c.market_cap)}</td></tr>`).join('')}</table></div>
+ <div class="small muted">fetched ${d.fetched_at} · /coins/markets?category=solana-ecosystem · Data by CoinGecko API</div>`})
+ .catch(e=>{$('#markets').innerHTML=`<span class="down">Live market panel failed: ${esc(e.message)}</span>`});
+const p=new URLSearchParams(location.search);if(p.get('q')){$('#q').value=p.get('q');if(p.get('auto')==='1')run()}
+</script></body></html>
