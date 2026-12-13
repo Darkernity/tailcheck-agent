@@ -16,7 +16,7 @@ BASE = os.environ.get("COINGECKO_BASE_URL", "https://pro-api.coingecko.com/api/v
 MINT_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 def is_mint(q):
-    if not MINT_RE.match(q): return False
+    if not isinstance(q, str) or not MINT_RE.fullmatch(q): return False
     n = 0
     for c in q: n = n*58 + _B58.index(c)
     return len(n.to_bytes((n.bit_length()+7)//8, "big") if n else b"") + (len(q)-len(q.lstrip("1"))) == 32
@@ -72,6 +72,18 @@ class Client:
             self.calls.append({"tool": "coingecko.get", "endpoint": path, "status": "network_error",
                                "ms": int((time.time() - t0) * 1000), "fetched_at": _now()})
             raise UpstreamError(502, path, f"({type(e).__name__})") from None
+
+    def wallet_balances(self, address):
+        # Endpoint and response fields adapted from our team's Weekbook balance reader.
+        path = f"/onchain/wallets/{address}/balances?networks=solana"
+        data = self.get(path)
+        try:
+            balances = data["data"]["attributes"]["balances"]
+        except (KeyError, TypeError):
+            balances = None
+        if not isinstance(balances, list) or not all(isinstance(b, dict) for b in balances):
+            raise UpstreamError(502, path, "(unexpected wallet balances response)")
+        return balances, {"endpoint": path, "field": "data.attributes.balances", "fetched_at": _now()}
 
     def resolve(self, query):
         """Mint is the primary key. A ticker is never guessed: if several

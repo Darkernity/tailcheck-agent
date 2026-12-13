@@ -1,5 +1,17 @@
 # TailCheck Agent
 
+## Judge quick start (synthetic; no API key)
+
+```sh
+python3 -m unittest discover -s tests -v
+PORT=8403 python3 app.py
+```
+
+Open http://127.0.0.1:8403/?fixture=1 for a frozen offline example. Data shown
+there is synthetic and does not demonstrate live provider access.
+The fixture distinguishes absent/invalid percentages (—) from measured zero (+0.00%). Live HTTP/OpenAPI and MCP over stdio remain available; see the MCP section below. The fixture is an HTTP demo, not a fourth MCP tool.
+
+
 A read-only due-diligence agent for Solana tokens that turns live CoinGecko
 onchain data into a deterministic verdict, explicit uncertainty, and evidence
 another agent can verify — and **refuses to score** (`INSUFFICIENT_EVIDENCE`)
@@ -36,6 +48,9 @@ safe.
   confidence), snapshot SHA-256, and an offline replayable fixture.
 - Agent-to-agent JSON API, `/llms.txt`, and OpenAPI. Deep links:
   `/?q=<mint>&auto=1`.
+- Wallet triage shows public Solana balances, which holdings lack USD values,
+  and TailCheck verdicts for up to three priced non-major holdings. The home
+  page includes a public example wallet.
 
 Verdicts and risk scores are **TailCheck's own rules, not CoinGecko fields or
 ratings**, and not financial advice. Data by CoinGecko API.
@@ -61,6 +76,7 @@ API quota.
 
 ```bash
 curl "http://127.0.0.1:8403/api/verdict?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+curl "http://127.0.0.1:8403/api/wallet?address=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs"
 curl http://127.0.0.1:8403/api/health
 curl http://127.0.0.1:8403/llms.txt
 ```
@@ -70,6 +86,53 @@ curl http://127.0.0.1:8403/llms.txt
 field, fetched_at), `metrics` with provenance, pools, gaps, uncertainty,
 `what_would_change_my_mind`, `tools_called`, `rules_version`,
 `snapshot_sha256`. Also `/api/markets` and `/api/openapi.json`.
+
+`/api/wallet` accepts a Base58 Solana address that decodes to 32 bytes.
+It returns `address`, `as_of`, a `holdings_summary`, and up to ten
+`top_holdings` ordered by USD value. `priced_total_usd` sums the priced
+holdings in the CoinGecko snapshot. Unpriced holdings have null `usd_value`
+and `share` and are counted in `unpriced_count`. `share` is a fraction of
+the priced total. A wallet with only unpriced holdings has a null priced
+total. A confirmed empty balance list returns HTTP 200 with zero holdings.
+
+`verdicts` covers up to three largest priced holdings after excluding the
+exact mints used for native SOL, wrapped SOL, USDC, and USDT. A failed token
+lookup appears in that holding's `gaps` with a null score. The wallet response
+includes balance provenance, the balance `snapshot_sha256`, `tools_called`,
+`rules_version`, and caveats. Invalid addresses return 400. A failure to fetch
+balances returns an upstream error. Wallet and token requests share the
+per-IP rate limit and use the same cache TTL.
+
+## MCP over stdio
+
+Add this JSON to your MCP client's config and set `args` to the absolute
+path to `mcp_server.py` in your checkout. The adapter uses the live demo URL
+above by default and speaks MCP `2024-11-05`.
+
+```json
+{
+  "mcpServers": {
+    "tailcheck": {
+      "command": "python3",
+      "args": ["/absolute/path/to/longtail-solana-verdict/mcp_server.py"]
+    }
+  }
+}
+```
+
+For a locally running `app.py`, use this `tailcheck` entry under `mcpServers`.
+
+```json
+{
+  "command": "python3",
+  "args": ["/absolute/path/to/longtail-solana-verdict/mcp_server.py"],
+  "env": {"TAILCHECK_API_BASE": "http://127.0.0.1:8403"}
+}
+```
+
+The tools are `tailcheck_verdict` with `q`, `tailcheck_wallet` with `address`,
+and `tailcheck_health` with `{}`. Each returns the API response as MCP text
+content. HTTP errors appear as `isError: true` with the status and body.
 
 ## How Coingecko API is used
 
@@ -85,6 +148,7 @@ the verdict. Plain REST against `https://pro-api.coingecko.com/api/v3`:
 | `GET /onchain/networks/solana/tokens/{mint}/info` | holders, mint/freeze authority, honeypot flag, GT score/verified, developer holding |
 | `GET /onchain/networks/solana/tokens/{mint}/top_holders` | top holder share and snapshot time |
 | `GET /coins/solana/contract/{mint}` | listing, rank, categories, public notice (404 = unlisted, not an error) |
+| `GET /onchain/wallets/{address}/balances?networks=solana` | point-in-time wallet holdings and available USD values |
 | `GET /coins/markets?category=solana-ecosystem` | live Solana market panel |
 
 The five mint-level calls run in parallel. Keys stay server-side;
@@ -111,12 +175,15 @@ COINGECKO_API_KEY=... python3 tests/live_smoke.py
 The fixture in `fixtures/sample_snapshot.json` is synthetic and labelled as
 such; it exists so judges can replay the deterministic logic without a key.
 Same snapshot + same clock always gives the same verdict.
+The offline suite also covers wallet responses and MCP transport with mocked
+HTTP responses.
 
 ## Architecture
 
 `app.py` (stdlib HTTP server, cache, rate limit, agent report) ·
 `coingecko.py` (REST client, mint resolution/disambiguation, snapshot) ·
-`engine.py` (pure, versioned rules; no network) · `static/index.html`
+`engine.py` (pure, versioned rules; no network) · `mcp_server.py` (stdio
+adapter for the HTTP API) · `static/index.html`
 (one-page terminal UI, no CDNs). No LLM is required: the report is generated
 deterministically from the evidence, so it cannot invent numbers.
 
@@ -140,6 +207,10 @@ had earlier explored deterministic, evidence-first verdict design principles
 in a separate internal prototype; no code, data, credentials, or paid
 components from it are included here — the approach was re-implemented for
 Solana/CoinGecko in this repo.
+
+The wallet balance endpoint and response mapping were adapted from our
+team's Weekbook project. The UI also uses one of Weekbook's public example
+wallet addresses. TailCheck's existing rules generate the wallet verdicts.
 
 ## Screenshots
 
