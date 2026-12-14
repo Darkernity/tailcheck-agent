@@ -11,24 +11,49 @@ import json
 import math
 from datetime import datetime, timezone
 
-RULES_VERSION = "tailcheck-rules-1.0.0"
+RULES_VERSION = "tailcheck-rules-1.0.1"
 
 
 def _f(v):
     try:
-        if v is None or v == "":
+        if v is None or v == "" or isinstance(v, bool):
             return None
-        x=float(v)
+        x = float(v)
         return x if math.isfinite(x) else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
+
+
+def flag(value):
+    """Preserve unknown values. In particular 0/1 and arbitrary strings are not booleans."""
+    if value is True or value == "yes":
+        return "yes"
+    if value is False or value == "no":
+        return "no"
+    return None
+
+
+def pool_reserve(pool):
+    reserve = _f(pool.get("reserve_in_usd"))
+    return reserve if reserve is not None and reserve >= 0 else None
+
+
+def _percentage(value):
+    number = _f(value)
+    return number if number is not None and 0 <= number <= 100 else None
+
+
+def _fields(value):
+    """Malformed optional objects supply no evidence."""
+    return value if isinstance(value, dict) else {}
 
 
 def _parse_ts(s):
     if not s:
         return None
     try:
-        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        value = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        return value if value.tzinfo else None
     except ValueError:
         return None
 
@@ -73,7 +98,7 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
                      "token", "data.attributes.total_reserve_in_usd")
     mcap = metric("market_cap_usd", _f(token.get("market_cap_usd")), "token", "data.attributes.market_cap_usd")
     fdv = metric("fdv_usd", _f(token.get("fdv_usd")), "token", "data.attributes.fdv_usd")
-    vol24 = metric("volume_h24_usd", _f((token.get("volume_usd") or {}).get("h24")),
+    vol24 = metric("volume_h24_usd", _f(_fields(token.get("volume_usd")).get("h24")),
                    "token", "data.attributes.volume_usd.h24")
     metric("normalized_total_supply", _f(token.get("normalized_total_supply")),
            "token", "data.attributes.normalized_total_supply")
@@ -98,12 +123,14 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
                     f"CoinGecko returns {m} for this mint" for m in missing]}
 
     score = 0
-    pools_sorted = sorted(pools, key=lambda p: _f(p.get("reserve_in_usd")) or 0, reverse=True)
-    deepest = pools_sorted[0]
-    page_reserve = sum(_f(p.get("reserve_in_usd")) or 0 for p in pools)
+    measured_pools = [pool for pool in pools if pool_reserve(pool) is not None]
+    deepest = max(measured_pools, key=pool_reserve, default={})
+    page_reserve = sum(pool_reserve(pool) for pool in measured_pools)
+    if len(measured_pools) != len(pools):
+        gaps.append("Missing or invalid pool reserves excluded from the page 1 comparison")
     metric("pools_on_page_1", len(pools), "pools", "data[]", "count of page 1 (may be truncated)")
-    metric("deepest_pool_reserve_usd", _f(deepest.get("reserve_in_usd")), "pools",
-           "data[].attributes.reserve_in_usd", "max over page 1")
+    metric("deepest_pool_reserve_usd", pool_reserve(deepest), "pools",
+           "data[].attributes.reserve_in_usd", "maximum reported nonnegative reserve on page 1")
 
     # Liquidity (single rule on token reserve; pool rules below measure shape, not size again)
     pts = 0 if reserve >= 1_000_000 else 6 if reserve >= 250_000 else 12 if reserve >= 50_000 \
@@ -111,20 +138,20 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     score += rule("dex_liquidity", "token", "data.attributes.total_reserve_in_usd", reserve,
                   ">= $1M:0, >=$250k:6, >=$50k:12, >=$10k:18, else:24", pts)
 
-    share = (_f(deepest.get("reserve_in_usd")) or 0) / page_reserve if page_reserve else None
+    share = pool_reserve(deepest) / page_reserve if page_reserve else None
     if share is not None:
         metric("deepest_pool_share", round(share, 4), "pools", "data[].attributes.reserve_in_usd",
-               "deepest / sum(page 1 reserves)")
+               "deepest / sum(valid page 1 reserves)")
         score += rule("liquidity_concentration", "pools", "data[].attributes.reserve_in_usd",
                       round(share, 4), ">90%:6, >75%:4, >50%:2, else:0",
                       6 if share > .9 else 4 if share > .75 else 2 if share > .5 else 0,
-                      "page-1 pools only; share is an upper bound if truncated")
+                      "share among measured page-1 pools only")
     score += rule("pool_count", "pools", "data[]", len(pools), "1:6, 2:4, 3-4:2, >=5:0",
                   6 if len(pools) == 1 else 4 if len(pools) == 2 else 2 if len(pools) <= 4 else 0,
                   "page 1 count; truncation can only understate pool count")
 
-    ages = [ (now - t).total_seconds() / 86400 for t in
-             (_parse_ts(p.get("pool_created_at")) for p in pools) if t ]
+    ages = [(now - t).total_seconds() / 86400 for t in
+            (_parse_ts(p.get("pool_created_at")) for p in pools) if t and t <= now]
     if ages:
         age = max(ages)
         metric("oldest_pool_age_days", round(age, 2), "pools", "data[].attributes.pool_created_at",
@@ -135,7 +162,7 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     else:
         gaps.append("pool_created_at missing for all pools")
 
-    if vol24 is not None and mcap:
+    if vol24 is not None and vol24 >= 0 and mcap and mcap > 0:
         r = vol24 / mcap
         metric("volume_to_mcap", round(r, 6), "token", "volume_usd.h24 / market_cap_usd",
                "volume_usd.h24 / market_cap_usd")
@@ -144,14 +171,14 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
                       6 if r < .001 else 3 if r < .005 else 8 if r > .5 else 4 if r > .2 else 0)
     else:
         gaps.append("24h volume or market cap missing")
-    if fdv and mcap:
+    if fdv and fdv > 0 and mcap and mcap > 0:
         r = fdv / mcap
         metric("fdv_to_mcap", round(r, 4), "token", "fdv_usd / market_cap_usd", "fdv_usd / market_cap_usd")
         score += rule("fdv_to_mcap", "token", "fdv_usd / market_cap_usd", round(r, 4),
                       ">3:8, >1.5:5, >1.1:2, else:0",
                       8 if r > 3 else 5 if r > 1.5 else 2 if r > 1.1 else 0)
 
-    pc = deepest.get("price_change_percentage") or {}
+    pc = _fields(deepest.get("price_change_percentage"))
     for k, label in (("m5", "5m"), ("h1", "1h"), ("h24", "24h")):
         metric(f"deepest_pool_price_change_{label}_pct", _f(pc.get(k)), "pools",
                f"data[].attributes.price_change_percentage.{k}", "deepest pool on page 1")
@@ -163,21 +190,29 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     if h1 is not None:
         score += rule("volatility_1h", "pools", "price_change_percentage.h1", h1,
                       "|x|>20%:4, >10%:2, else:0", 4 if abs(h1) > 20 else 2 if abs(h1) > 10 else 0)
-    traders = ((deepest.get("transactions") or {}).get("h24") or {}).get("unique_traders")
-    if traders is not None:
+    transactions = _fields(deepest.get("transactions"))
+    traders = _f(_fields(transactions.get("h24")).get("unique_traders"))
+    if traders is not None and traders >= 0 and traders.is_integer():
+        traders = int(traders)
         metric("deepest_pool_unique_traders_h24", traders, "pools",
                "data[].attributes.transactions.h24.unique_traders")
         score += rule("trader_breadth", "pools", "transactions.h24.unique_traders", traders,
                       "<20:6, <100:3, else:0", 6 if traders < 20 else 3 if traders < 100 else 0)
 
-    holders = info.get("holders") or {}
-    top10 = _f((holders.get("distribution_percentage") or {}).get("top_10"))
+    holders = _fields(info.get("holders"))
+    top10 = _percentage(_fields(holders.get("distribution_percentage")).get("top_10"))
     if holders.get("count") is not None:
         metric("holder_count", holders["count"], "info", "data.attributes.holders.count")
-    _hu=_parse_ts(holders.get("last_updated") or top.get("last_updated_at"))
-    if _hu and (now-_hu).total_seconds()>86400:
-        gaps.append(f"holder snapshot stale (>24h, {_hu.isoformat()}); concentration not scored")
-        top10=None; top={}
+    # Check each response independently. A fresh /info cannot refresh /top_holders.
+    def stale(label, timestamp):
+        updated = _parse_ts(timestamp)
+        if timestamp is not None and (not updated or updated > now or (now - updated).total_seconds() > 86400):
+            gaps.append(f"{label} timestamp invalid, in the future or older than 24h. Concentration skipped.")
+            return True
+        return False
+
+    if stale("Top 10", holders.get("last_updated")):
+        top10 = None
     if top10 is not None:
         metric("top_10_holder_pct", top10, "info", "data.attributes.holders.distribution_percentage.top_10")
         score += rule("holder_concentration_top10", "info", "holders.distribution_percentage.top_10",
@@ -187,37 +222,41 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     else:
         gaps.append("holder distribution missing")
     hl = top.get("holders") or []
-    if hl:
-        top1 = _f(hl[0].get("percentage"))
+    top1 = None
+    if isinstance(hl, list) and hl and not stale("Top holder", top.get("last_updated_at")):
+        top1 = _percentage(_fields(hl[0]).get("percentage"))
         metric("top_1_holder_pct", top1, "top_holders", "data.attributes.holders[0].percentage")
         if top1 is not None:
             score += rule("holder_concentration_top1", "top_holders", "holders[0].percentage", top1,
                           ">30%:8, >15%:5, >10%:2, else:0",
                           8 if top1 > 30 else 5 if top1 > 15 else 2 if top1 > 10 else 0,
                           f"holders snapshot last_updated_at={top.get('last_updated_at')}")
-    else:
+    if top1 is None:
         gaps.append("top holders missing")
 
+    # Unknown authorities already carry a penalty. Only add the remaining
+    # distance to the active penalty when computing the sensitivity ceiling.
+    exposure = 12 if top10 is None else 0
     for key, pts_yes, pts_missing in (("mint_authority", 10, 4), ("freeze_authority", 8, 3)):
         v = info.get(key)
         metric(key, v, "info", f"data.attributes.{key}")
-        if v == "yes":
+        if flag(v) == "yes":
             score += rule(key, "info", key, v, f"active:{pts_yes}, revoked:0, missing:{pts_missing}", pts_yes)
-        elif v == "no":
+        elif flag(v) == "no":
             score += rule(key, "info", key, v, f"active:{pts_yes}, revoked:0, missing:{pts_missing}", 0)
         else:
+            exposure += pts_yes - pts_missing
             gaps.append(f"{key} unverified")
             score += rule(key, "info", key, v, f"active:{pts_yes}, revoked:0, missing:{pts_missing}",
                           pts_missing, "unverified is never treated as revoked")
     hp = info.get("is_honeypot")
     metric("is_honeypot", hp, "info", "data.attributes.is_honeypot")
-    if hp == "yes":
-        score += rule("honeypot", "info", "is_honeypot", hp, "yes:20, unknown:0+gap", 20)
-    else:
-        gaps.append(f"honeypot check is '{hp}' (not a safety claim)")
-        score += rule("honeypot", "info", "is_honeypot", hp, "yes:20, unknown:0+gap", 0,
-                      "unknown adds no points and no reassurance")
-    dev = _f(info.get("developer_holding_percentage"))
+    if flag(hp) is None:
+        exposure += 20
+        gaps.append("honeypot check unverified")
+    score += rule("honeypot", "info", "is_honeypot", hp, "yes:20, no:0, unknown:0+gap",
+                  20 if flag(hp) == "yes" else 0, "a negative or unknown flag does not establish safety")
+    dev = _percentage(info.get("developer_holding_percentage"))
     if dev is not None:
         metric("developer_holding_pct", dev, "info", "data.attributes.developer_holding_percentage")
         score += rule("developer_holding", "info", "developer_holding_percentage", dev,
@@ -233,7 +272,8 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
         gaps.append("not listed on CoinGecko main site (contract lookup 404)")
         score += rule("coingecko_listing", "listing", "id", None, "unlisted:6, rank>1000:3, >300:1", 6)
     else:
-        rank = listing.get("market_cap_rank")
+        rank = _f(listing.get("market_cap_rank"))
+        rank = int(rank) if rank and rank > 0 and rank.is_integer() else None
         metric("coingecko_market_cap_rank", rank, "listing", "market_cap_rank")
         score += rule("coingecko_listing", "listing", "market_cap_rank", rank,
                       "unlisted:6, rank>1000:3, >300:1, else:0",
@@ -249,10 +289,9 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     if notice and verdict == "LOWER_RISK":
         verdict = "CAUTION"
 
-    optional = ["holder distribution", "top holders", "mint_authority", "freeze_authority",
-                "pool_created_at", "24h volume"]
-    missing_opt = [o for o in optional if any(o in g for g in gaps)]
-    coverage = round(1 - len(missing_opt) / len(optional), 3)
+    optional = [top10 is not None, top1 is not None, flag(info.get("mint_authority")) is not None,
+                flag(info.get("freeze_authority")) is not None, bool(ages), "volume_to_mcap" in metrics]
+    coverage = round(sum(optional) / len(optional), 3)
     level = "low" if coverage >= .85 else "medium" if coverage >= .6 else "high"
 
     change = []
@@ -271,8 +310,5 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
                             "reasons": gaps or ["all optional evidence present"]},
             "what_would_change_my_mind": change,
             "public_notice_present": bool(notice), "manual_review_required": bool(notice),
-            "score_interval": [score, min(100, score + (20 if hp != "yes" else 0)
-                               + (12 if top10 is None else 0)
-                               + sum(10 if k=="mint_authority" else 8 for k in
-                                     ("mint_authority","freeze_authority") if info.get(k) not in ("yes","no")))],
-            "score_interval_note": "missing-evidence sensitivity, not statistical confidence"}
+            "score_interval": [score, min(100, score + exposure)],
+            "score_interval_note": "Current score to adverse case for missing top 10, mint/freeze and honeypot evidence only. No statistical confidence implied."}

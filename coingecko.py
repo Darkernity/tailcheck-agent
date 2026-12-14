@@ -33,9 +33,10 @@ class NotFound(UpstreamError):
 
 
 class Ambiguous(Exception):
-    def __init__(self, candidates):
+    def __init__(self, candidates, *, truncated=False):
         super().__init__("ambiguous ticker: choose a mint")
         self.candidates = candidates
+        self.truncated = truncated
 
 
 def _now():
@@ -52,8 +53,8 @@ class Client:
         if not self.key:
             raise UpstreamError(503, path, "(COINGECKO_API_KEY not configured)")
         req = urllib.request.Request(BASE + path, headers={
-            "x-cg-pro-api-key": self.key, "accept": "application/json",
-            "user-agent": "TailCheck-Agent/1.0"})
+            "accept": "application/json", "user-agent": "TailCheck-Agent/1.0"})
+        req.add_unredirected_header("x-cg-pro-api-key", self.key)
         t0 = time.time()
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
@@ -85,42 +86,60 @@ class Client:
             raise UpstreamError(502, path, "(unexpected wallet balances response)")
         return balances, {"endpoint": path, "field": "data.attributes.balances", "fetched_at": _now()}
 
-    def resolve(self, query):
-        """Mint is the primary key. A ticker is never guessed: if several
-        Solana mints match exactly, raise Ambiguous with the candidates."""
+    def resolve(self, query, *, ticker_only=False):
+        """Default to mint or exact coin ID. Explicit ticker searches also
+        consider symbols that collide with a CoinGecko ID."""
         q = query.strip()
-        if is_mint(q):
+        if not ticker_only and is_mint(q):
             return q, {"input_kind": "mint", "candidates": []}
-        found = self.get("/search?query=" + urllib.parse.quote(q)).get("coins") or []
-        if not found:
+        search = self.get("/search?query=" + urllib.parse.quote(q, safe=""))
+        found = search.get("coins") if isinstance(search, dict) else None
+        if not isinstance(found, list) or not all(isinstance(c, dict) and isinstance(c.get("id"), str)
+                                                  and c["id"] for c in found):
+            raise UpstreamError(502, "/search", "(unexpected search response)")
+        # Match before the eight-listing limit. A fuzzy match, even if the
+        # only one returned, must be confirmed by selecting its exact mint.
+        exact_id = [] if ticker_only else [c for c in found if c["id"].lower() == q.lower()]
+        keys = ("symbol",) if ticker_only else ("symbol", "name")
+        exact = [c for c in found if any(isinstance(c.get(k), str) and c[k].lower() == q.lower()
+                                         for k in keys)]
+        matched = exact_id or exact or ([] if ticker_only else found)
+        if not matched:
             raise NotFound(404, "/search", f"(no coin matches {q!r})")
-        exact_id = [c for c in found if c["id"].lower() == q.lower()]
-        pool = exact_id or found[:8]
+        pool = matched[:8]
 
         def with_mint(c):
             try:
-                d = self.get(f"/coins/{c['id']}?localization=false&tickers=false&market_data=false"
+                coin_id = urllib.parse.quote(c["id"], safe="")
+                d = self.get(f"/coins/{coin_id}?localization=false&tickers=false&market_data=false"
                              "&community_data=false&developer_data=false")
             except NotFound:
                 return None
-            mint = (d.get("platforms") or {}).get("solana")
-            if not mint:
+            if not isinstance(d, dict) or not isinstance(d.get("platforms"), dict):
+                raise UpstreamError(502, "/coins/" + coin_id, "(unexpected platforms response)")
+            mint = d["platforms"].get("solana")
+            if not is_mint(mint):
                 return None
             return {"id": c["id"], "name": c.get("name"), "symbol": c.get("symbol"),
                     "market_cap_rank": c.get("market_cap_rank"), "mint": mint}
 
         with ThreadPoolExecutor(max_workers=8) as ex:
             cands = [c for c in ex.map(with_mint, pool) if c]
+        # Several listings for one mint are still one Solana identity.
+        unique = {}
+        for candidate in cands:
+            unique.setdefault(candidate["mint"], candidate)
+        cands = list(unique.values())
         if not cands:
-            raise NotFound(404, "/search", f"(matches for {q!r} have no Solana mint)")
+            raise NotFound(404, "/search", f"(no valid Solana mint among {len(pool)} checked matches for {q!r})")
+        if len(matched) > len(pool):
+            # An unchecked listing might refer to another mint.
+            raise Ambiguous(cands, truncated=True)
         if exact_id and len(cands) == 1:
             return cands[0]["mint"], {"input_kind": "coingecko_id", "candidates": cands}
-        exact = [c for c in cands if (c["symbol"] or "").lower() == q.lower()
-                 or (c["name"] or "").lower() == q.lower()]
-        chosen = exact if exact else cands
-        if len(chosen) == 1:
-            return chosen[0]["mint"], {"input_kind": "ticker_unique", "candidates": cands}
-        raise Ambiguous(chosen)
+        if exact and len(cands) == 1:
+            return cands[0]["mint"], {"input_kind": "ticker_unique", "candidates": cands}
+        raise Ambiguous(cands)
 
     def snapshot(self, mint):
         paths = {
@@ -135,37 +154,56 @@ class Client:
         def fetch(item):
             name, path = item
             try:
-                return name, self.get(path), None
+                data = self.get(path)
+                if not isinstance(data, dict):
+                    raise UpstreamError(502, path, "(unexpected response)")
+                return name, data, _now()
             except NotFound:
-                return name, None, "404"
+                return name, None, _now()
 
         with ThreadPoolExecutor(max_workers=5) as ex:
-            for name, data, err in ex.map(fetch, paths.items()):
-                raw[name], fetched[name] = data, _now()
-                if err and name not in ("token", "listing"):
+            for name, data, timestamp in ex.map(fetch, paths.items()):
+                raw[name], fetched[name] = data, timestamp
+                if data is None and name not in ("token", "listing"):
                     gaps.append(f"{name} endpoint returned 404")
         if raw["token"] is None:
             raise NotFound(404, paths["token"], "(mint not found in CoinGecko onchain index)")
-        _addr = ((raw["token"].get("data") or {}).get("attributes") or {}).get("address")
-        if _addr and _addr != mint:
-            raise UpstreamError(502, paths["token"], "(returned mint does not match requested mint)")
+
+        def attributes(section):
+            if raw[section] is None:
+                return None
+            record = raw[section].get("data")
+            if not isinstance(record, dict) or not isinstance(record.get("attributes"), dict):
+                raise UpstreamError(502, paths[section], "(unexpected token response)")
+            return record["attributes"]
+
+        token = attributes("token")
+        if token.get("address") != mint:
+            raise UpstreamError(502, paths["token"], "(missing or mismatched mint address)")
+        rows = raw["pools"].get("data") if raw["pools"] is not None else []
+        if not isinstance(rows, list):
+            raise UpstreamError(502, paths["pools"], "(unexpected pools response)")
         pools = []
-        for p in (raw["pools"] or {}).get("data") or []:
-            a = dict(p.get("attributes") or {})
+        for p in rows:
+            if not isinstance(p, dict) or not isinstance(p.get("attributes"), dict) or not p["attributes"]:
+                raise UpstreamError(502, paths["pools"], "(unexpected pool record)")
+            a = dict(p["attributes"])
             a["dex"] = (((p.get("relationships") or {}).get("dex") or {}).get("data") or {}).get("id")
             pools.append(a)
         listing = None
-        if raw["listing"]:
+        if raw["listing"] is not None:
             d = raw["listing"]
+            if not d.get("id"):
+                raise UpstreamError(502, paths["listing"], "(unexpected listing response)")
             listing = {"id": d.get("id"), "name": d.get("name"), "symbol": d.get("symbol"),
                        "market_cap_rank": d.get("market_cap_rank"),
                        "categories": d.get("categories"), "public_notice": d.get("public_notice"),
                        "preview_listing": d.get("preview_listing")}
         return {"mint": mint, "fetched": fetched, "endpoints": paths,
-                "token": (raw["token"].get("data") or {}).get("attributes") or {},
+                "token": token,
                 "pools": pools,
-                "info": ((raw["info"] or {}).get("data") or {}).get("attributes"),
-                "top_holders": ((raw["top_holders"] or {}).get("data") or {}).get("attributes"),
+                "info": attributes("info"),
+                "top_holders": attributes("top_holders"),
                 "listing": listing, "gaps": gaps}
 
     def markets(self):

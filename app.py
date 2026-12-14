@@ -16,7 +16,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from coingecko import Ambiguous, Client, NotFound, UpstreamError, is_mint
-from engine import RULES_VERSION, _f, evaluate, snapshot_hash
+from engine import RULES_VERSION, _f, evaluate, pool_reserve, snapshot_hash
+from solana_rpc import cross_check
 
 ROOT = Path(__file__).parent
 CACHE, LOCK = {}, threading.Lock()
@@ -35,9 +36,9 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def investigate(query, client=None):
+def investigate(query, client=None, *, ticker_only=False, with_rpc=True):
     client = client or Client()
-    mint, resolution = client.resolve(query)
+    mint, resolution = client.resolve(query, ticker_only=True) if ticker_only else client.resolve(query)
     snap = client.snapshot(mint)
     result = evaluate(snap)
     t = snap["token"]
@@ -46,18 +47,44 @@ def investigate(query, client=None):
         summary = ("I refuse to score this mint: mandatory evidence is missing ("
                    + ", ".join(result["missing_mandatory"]) + "). A made-up number would be worse than none.")
     else:
-        drivers = ", ".join(f"{e['rule']} (+{e['points']})" for e in top if e["points"]) or "no rule added risk points"
+        drivers = ", ".join(f"{e['rule'].replace('_', ' ')} (+{e['points']})"
+                            for e in top if e["points"])
+        explanation = f"Main risk drivers include {drivers}." if drivers else "No rule added risk points."
+        notice = ""
+        if result["manual_review_required"]:
+            notice = ("A CoinGecko public notice raises the label to CAUTION without adding points. "
+                      if result["risk_score"] <= 24 else
+                      "A CoinGecko public notice also needs review. It adds no points. ")
+        coverage = result["uncertainty"]["coverage"]
         summary = (f"{t.get('name')} ({t.get('symbol')}) scores {result['risk_score']}/100 "
-                   f"({result['verdict']}) under {RULES_VERSION}. Main risk drivers: {drivers}. "
-                   f"Uncertainty is {result['uncertainty']['level']}; every figure below names its "
-                   "CoinGecko endpoint, field and fetch time.")
-    pools = sorted(snap["pools"], key=lambda p: float(p.get("reserve_in_usd") or 0), reverse=True)
+                   f"({result['verdict'].replace('_', ' ')}). {notice}{explanation} "
+                   f"Data covered {round(coverage*6)} of 6 optional checks ({coverage:.0%}).")
+    pools = sorted(snap["pools"], key=lambda p: (pool_reserve(p) is not None, pool_reserve(p)), reverse=True)
+    calls = list(client.calls)
+    if with_rpc:
+        # Corroboration only. Keep the replayable CoinGecko snapshot, score,
+        # refusal gates, coverage and hash independent of RPC availability.
+        start = time.monotonic()
+        rpc = cross_check(mint, snap.get("info") or {})
+        result["solana_rpc"] = rpc
+        if rpc["status"] != "disabled":
+            result["gaps"] = list(result["gaps"])
+            calls.append({"tool": "solana.rpc", "endpoint": rpc["method"], "status": rpc["status"],
+                          "ms": round((time.monotonic() - start) * 1000), "fetched_at": rpc["fetched_at"]})
+            if rpc["status"] != "ok":
+                result["gaps"].append("Solana RPC authority check " + rpc["status"].replace("_", " "))
+            else:
+                for field in ("mint_authority", "freeze_authority"):
+                    if field in rpc["conflicts"]:
+                        result["gaps"].append("Solana RPC and CoinGecko disagree on " + field.replace("_", " "))
+                    elif rpc[field] == "unknown":
+                        result["gaps"].append("Solana RPC could not verify " + field.replace("_", " "))
     return {"agent": "TailCheck Agent", "mint": mint, "as_of": now_iso(),
             "resolution": resolution, "token": {k: t.get(k) for k in
                 ("name", "symbol", "decimals", "coingecko_coin_id", "image_url")},
             **result, "pools": pools[:10],
             "public_notice": (snap.get("listing") or {}).get("public_notice"),
-            "snapshot_sha256": snapshot_hash(snap), "tools_called": client.calls,
+            "snapshot_sha256": snapshot_hash(snap), "tools_called": calls,
             "report": {"summary": summary, "plan": [
                 "Resolve the input to one Solana mint (never guess a ticker)",
                 "Call CoinGecko onchain token, pools, info, top holders and contract listing in parallel",
@@ -93,7 +120,7 @@ def wallet_triage(address, client=None):
         if not is_mint(mint):
             return {**card, "gaps": ["CoinGecko provided no valid Solana mint for this holding."]}
         try:
-            r = investigate(mint, client)
+            r = investigate(mint, client, with_rpc=False)
             return {**card, **{k: r[k] for k in ("verdict", "risk_score", "gaps", "snapshot_sha256")},
                     "summary": r["report"]["summary"]}
         except UpstreamError as e:
@@ -120,11 +147,15 @@ def wallet_triage(address, client=None):
 LLMS = """# TailCheck Agent
 Read-only Solana token due-diligence agent powered by CoinGecko API data.
 GET /api/verdict?q=<solana-mint|ticker|coingecko-id>
+  Optional mode=ticker checks the first eight exact symbol matches, even if q is also a coin ID.
   -> JSON: mint, verdict (LOWER_RISK|CAUTION|HIGH_RISK|SEVERE_RISK|INSUFFICIENT_EVIDENCE),
      risk_score (null when refused), evidence[] with endpoint/field/fetched_at per rule,
-     metrics with provenance, pools, gaps, uncertainty, what_would_change_my_mind,
+     score_interval when scored, metrics with provenance, pools, gaps, uncertainty, what_would_change_my_mind,
+     solana_rpc (optional unscored getAccountInfo check, disabled by default),
      tools_called, rules_version, snapshot_sha256.
-  409 = ambiguous ticker, candidates[] lists mints. 404 = unknown mint. 502/503 = upstream.
+  409 = confirm a mint from candidates[] for fuzzy, ambiguous or truncated matches.
+  truncated=true indicates more matching listings than checked.
+  404 = unknown mint. 502/503 = upstream.
 GET /api/wallet?address=<base58-solana-address>
   -> JSON: address, as_of, point-in-time holdings_summary, top_holdings (share of priced total),
      verdicts for up to 3 priced non-major mints, provenance, rules_version,
@@ -132,6 +163,8 @@ GET /api/wallet?address=<base58-solana-address>
      Per-mint lookup failures appear in verdicts[].gaps. Read-only, no signature.
   200 with empty holdings when CoinGecko reports an empty balance list.
   400 = invalid Solana address. 404/502/503 = upstream. 429 = rate limit.
+GET /api/demo   GET /api/demo?case=refusal
+  Synthetic offline examples. The refusal case removes all pools before evaluation.
 GET /api/health   GET /api/markets   GET /api/openapi.json
 Scores are TailCheck's own deterministic rules, not CoinGecko fields.
 """
@@ -139,10 +172,23 @@ Scores are TailCheck's own deterministic rules, not CoinGecko fields.
 OPENAPI = {"openapi": "3.0.3", "info": {"title": "TailCheck Agent", "version": "1.0.0"},
            "paths": {"/api/verdict": {"get": {"summary": "Solana token due diligence",
                       "parameters": [{"name": "q", "in": "query", "required": True,
-                                      "schema": {"type": "string"}}],
-                      "responses": {"200": {"description": "Verdict with evidence"},
-                                    "409": {"description": "Ambiguous ticker"},
-                                    "404": {"description": "Unknown mint"}}}},
+                                      "schema": {"type": "string"}},
+                                     {"name": "mode", "in": "query",
+                                      "description": "ticker checks up to eight exact symbol matches, ignoring coin ID priority",
+                                      "schema": {"type": "string", "enum": ["ticker"]}}],
+                      "responses": {"200": {"description": "Verdict or refusal with evidence and an unscored solana_rpc check"},
+                                    "400": {"description": "Missing or invalid query or mode"},
+                                    "409": {"description": "Choose a mint. truncated means more matching listings than checked."},
+                                    "404": {"description": "Unknown mint"},
+                                    "429": {"description": "Per-IP rate limit"},
+                                    "502": {"description": "CoinGecko upstream failure"},
+                                    "503": {"description": "CoinGecko service unavailable or credentials missing"}}}},
+                     "/api/demo": {"get": {"summary": "Synthetic, offline example",
+                      "parameters": [{"name": "case", "in": "query",
+                                      "description": "refusal removes all pools before running the rules",
+                                      "schema": {"type": "string", "enum": ["sample", "refusal"]}}],
+                      "responses": {"200": {"description": "Synthetic verdict or refusal with demo=true"},
+                                    "400": {"description": "Unknown example"}}}},
                      "/api/wallet": {"get": {"summary": "Read-only Solana wallet triage",
                       "parameters": [{"name": "address", "in": "query", "required": True,
                                       "description": "Base58 address decoding to 32 bytes",
@@ -159,16 +205,21 @@ OPENAPI = {"openapi": "3.0.3", "info": {"title": "TailCheck Agent", "version": "
                                              "responses": {"200": {"description": "ok"}}}}}}
 
 
-def offline_demo():
+def offline_demo(case="sample"):
     snap = json.loads((ROOT / "fixtures/sample_snapshot.json").read_text())
-    # UI regression: same source row contains explicit null, omitted, and measured zero.
-    snap["pools"][0]["price_change_percentage"] = {"m5": None, "h24": 0}
+    if case == "refusal":
+        snap["pools"] = []
+        change = "Removed all DEX pools before applying the same scoring rules."
+    else:
+        # UI regression: same row contains explicit null, omitted, and measured zero.
+        snap["pools"][0]["price_change_percentage"] = {"m5": None, "h24": 0}
+        change = "First pool shows a null 5m change, an omitted 1h change and a measured 24h zero."
     at = datetime(2026, 12, 11, tzinfo=timezone.utc)
     return {"mint": snap["mint"], "token": snap["token"], "as_of": at.isoformat(),
             **evaluate(snap, at), "pools": snap["pools"], "tools_called": [],
-            "snapshot_sha256": snapshot_hash(snap), "demo": True,
-            "report": {"summary": "Synthetic example; no live CoinGecko calls.",
-                       "plan": ["Replay the frozen synthetic Solana-shaped snapshot."]}}
+            "snapshot_sha256": snapshot_hash(snap), "demo": True, "demo_case": case,
+            "report": {"summary": f"Synthetic example. {change} No live CoinGecko calls.",
+                       "plan": ["Load the synthetic fixture.", change, "Run the rules at the frozen time."]}}
 
 
 class H(BaseHTTPRequestHandler):
@@ -223,19 +274,26 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/openapi.json":
                 return self.json(200, OPENAPI)
             if u.path == "/api/demo":
-                return self.json(200, offline_demo())
+                case = parse_qs(u.query, keep_blank_values=True).get("case", ["sample"])[0]
+                if case not in ("sample", "refusal"):
+                    return self.json(400, {"error": "case must be sample or refusal"})
+                return self.json(200, offline_demo(case))
             if u.path == "/api/markets":
                 val, hit = self.cached("markets", lambda: {
                     "coins": Client().markets(), "fetched_at": now_iso(),
                     "attribution": "Data by CoinGecko API"})
                 return self.json(200, {**val, "cached": hit})
             if u.path == "/api/verdict":
-                q = (parse_qs(u.query).get("q") or [""])[0].strip()
+                params = parse_qs(u.query)
+                q = (params.get("q") or [""])[0].strip()
+                mode = (params.get("mode") or [""])[0]
+                if mode not in ("", "ticker"):
+                    return self.json(400, {"error": "mode must be ticker or omitted"})
                 if not q or len(q) > 120:
                     return self.json(400, {"error": "q is required (mint, ticker or CoinGecko id)"})
                 if not self.rate_ok():
                     return self.json(429, {"error": "rate limit: try again in a few minutes"})
-                val, hit = self.cached("v:" + q, lambda: investigate(q))
+                val, hit = self.cached(("verdict", mode, q), lambda: investigate(q, ticker_only=mode == "ticker"))
                 return self.json(200, {**val, "cached": hit})
             if u.path == "/api/wallet":
                 address = (parse_qs(u.query).get("address") or [""])[0].strip()
@@ -249,7 +307,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(200, {**val, "cached": hit})
             return self.json(404, {"error": "not found"})
         except Ambiguous as e:
-            return self.json(409, {"error": "ambiguous ticker", "candidates": e.candidates})
+            return self.json(409, {"error": "ambiguous ticker", "candidates": e.candidates,
+                                   "truncated": e.truncated})
         except NotFound as e:
             return self.json(404, {"error": "not found", "detail": str(e)})
         except UpstreamError as e:
