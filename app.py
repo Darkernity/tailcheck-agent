@@ -22,6 +22,7 @@ from solana_rpc import cross_check
 from decision import decide
 import alerts
 import anchor
+import board
 import draft
 import hooks
 from market import MAX_USD, amount_usd, preflight, structure
@@ -312,7 +313,7 @@ OPENAPI["paths"]["/api/changes"] = {"get": {
     "summary": "Per-mint timeline including failed patrols, newest first",
     "parameters": [MINT_PARAM, {"name": "before", "in": "query", "schema": {"type": "integer", "minimum": 1}},
                    {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 60}}],
-    "responses": {"200": {"description": "mint, observations and next_before"},
+    "responses": {"200": {"description": "mint, observations and next_before. New observations may include market and priority_receipt."},
                   "400": {"description": "Invalid mint or page"},
                   "503": {"description": "Watch storage unavailable"}}}}
 
@@ -359,6 +360,11 @@ OPENAPI["paths"]["/api/draft"] = {"post": {
         "200": {"description": "paused (decision.reasons), simulated, simulation_failed or unknown. "
                 "Only a fresh RESEARCH_READY decision with pause=false permits a quote, unsigned base64 transaction, requestId and "
                 "simulation (sigVerify=false, err, logs, unitsConsumed, slot). No execution."}}}}
+
+
+OPENAPI["paths"]["/api/board"] = board.SPEC
+LLMS += board.GUIDE
+LLMS += "Forwarded watchlist writes are disabled unless explicitly enabled. Check writable first.\n"
 
 
 def offline_demo(case="sample"):
@@ -454,6 +460,9 @@ class H(BaseHTTPRequestHandler):
         return size
 
     def watch(self, u):
+        forwarded = any(h in self.headers for h in ("Forwarded", "X-Forwarded-For", "X-Forwarded-Proto",
+                                                     "X-Forwarded-Host"))
+        proxy_locked = forwarded and os.environ.get("WATCHLIST_PROXY_WRITES") != "1"
         try:
             params = parse_qs(u.query, keep_blank_values=True, max_num_fields=3)
             if any(len(values) != 1 for values in params.values()):
@@ -471,7 +480,9 @@ class H(BaseHTTPRequestHandler):
                         return self.send_body(200, alerts.rss(data), "application/rss+xml")
                     return self.json(200, data)
                 if u.path == "/api/watchlist":
-                    return self.json(200, Store().read())
+                    data = Store().read()
+                    data["writable"] = data["writable"] and not proxy_locked
+                    return self.json(200, data)
                 if set(query) - {"mint", "before", "limit"}:
                     raise WatchError(400, "Unknown history parameter.")
                 before = int(query["before"]) if "before" in query else None
@@ -480,6 +491,8 @@ class H(BaseHTTPRequestHandler):
             if not wallet and u.path != "/api/watchlist":
                 return self.json(404, {"error": "not found"})
             size = self.guard_write()
+            if proxy_locked:
+                raise WatchError(403, "The shared list is read-only through this proxy.")
             if self.command == "DELETE":
                 if size or set(query) - {"mint", "added_at"}:
                     raise WatchError(400, "Use DELETE with mint and optional added_at in the query.")
@@ -605,11 +618,21 @@ class H(BaseHTTPRequestHandler):
                 if u.path == "/api/anchor":
                     return self.json(200, anchor.lookup(meta))
                 return self.send_body(200, (ROOT / "static/proof.js").read_bytes(), "text/javascript")
-            if u.path in ("/static/patrol.js", "/static/patrol.css", "/static/draft.js"):
+            if u.path in ("/static/patrol.js", "/static/patrol.css", "/static/draft.js", "/static/board.js"):
                 mime = "text/css" if u.path.endswith(".css") else "text/javascript"
                 return self.send_body(200, (ROOT / u.path[1:]).read_bytes(), mime)
             if u.path in ("/api/watchlist", "/api/changes", "/api/alerts", "/api/alerts.rss"):
                 return self.watch(u)
+            if u.path == "/api/board":
+                if u.query:
+                    return self.json(400, {"error": "No board parameters accepted."})
+                try:
+                    data = board.read(Store())
+                    json.dumps(data, allow_nan=False)
+                except (WatchError, sqlite3.Error, OSError, ValueError, KeyError, TypeError,
+                        AttributeError, RecursionError, OverflowError):
+                    return self.json(503, {"error": "Patrol evidence unknown."})
+                return self.json(200, data)
             if u.path == "/api/health":
                 return self.json(200, {"ok": True, "agent": "TailCheck Agent",
                                        "rules_version": RULES_VERSION, "cache_ttl_seconds": max(0, CACHE_TTL),

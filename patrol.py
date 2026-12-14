@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run one UTC window. Only a local operator or timer can start this process."""
+import board
 import hooks
 import fcntl
 import hashlib
@@ -46,6 +47,10 @@ def observation(mint, report, previous):
     digest = hashlib.sha256(notice.encode()).hexdigest() if notice else None
     row = {k: report[k] for k in ("as_of", "risk_score", "verdict", "decision", "gaps", "source_updates",
                                   "snapshot_sha256", "rules_version", "refused", "missing_mandatory")}
+    token = report.get("token")
+    symbol = token.get("symbol") if isinstance(token, dict) else None
+    row["symbol"] = symbol[:36] if isinstance(symbol, str) else None
+    row["market"] = board.market_summary(report)
     row.update(cached=False, score_interval=report.get("score_interval"), notice_sha256=digest,
                notice_known=report.get("notice_known", "public_notice" in report),
                solana_rpc=report.get("solana_rpc"), changed_fields=[])

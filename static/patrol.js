@@ -65,6 +65,8 @@
   $('#watch-count').textContent=items.length+' / '+limit+' slots'+(writable?'':' · list is read-only');
   $('#wallet-cap').textContent=writable?Math.max(0,limit-items.length)+' open / '+limit+' slots · '+minutes+' min patrol windows':'Public list is read-only.';
   form.hidden=!writable;
+  enroll.hidden=!writable;
+  $('#wallet-import-caption').hidden=!writable;
   $('#watch-example').hidden=!writable;
   list.innerHTML=items.length?items.map(({mint,latest},i)=>`
    <div class="watched"><button class="pick" data-pick="${i}" aria-pressed="${mint===selected}">
@@ -244,7 +246,7 @@
   input.value=mint;
   if(model)readHistory(mint);
   jump('#patrol');
-  input.focus({preventScroll:true});
+  if(model?.writable)input.focus({preventScroll:true});
  });
  list.onclick=e=>{
   const button=e.target.closest('button');

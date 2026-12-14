@@ -1,6 +1,29 @@
 # TailCheck Agent
 
-**A Solana token can score 13 out of 100 and still stop a research draft.** TailCheck shows which evidence added points, which evidence stopped the draft, and what changed the next time the server checked the same mint.
+**Which mint should the next patrol read first?** A low score can still pause a research draft. Compare Solana pool prices, inspect the recorded decision and check what the worker read next.
+
+## Follow a recheck in 60 seconds
+
+1. Open [Pool spreads](http://127.0.0.1:8403/#board) on a populated instance. Switch to **Risk** and expand the top result. Compare prices for the same mint on page one of CoinGecko pools. The unweighted spread is `100 × (high − low) / median`. Fewer than two prices gives unknown. Missing any reserve withholds the total. These observations do not identify stock tokens, US equity prices or executable routes.
+2. Open [Recheck queue](http://127.0.0.1:8403/#receipts). A paused change can move one existing read forward. Expand a row for the due window, original and assigned positions and the next observed decision. Select **Recompute policy & hashes** and **Save evidence JSON**. On a fresh database use the [synthetic worker walkthrough](#compare-two-patrols) or the archived alert below.
+3. Open [BONK proof](http://127.0.0.1:8403/#devnet). The archived 09:00 UTC change on Dec 14 scored 10/100 and paused for a source conflict. Replaying it never schedules work. The optional devnet check covers the original alert only. Unknown means the chain comparison is unconfirmed.
+
+The board and priority scheduler are candidate code. The deployment observations and screenshots below predate them. Offline checks used a real archived alert, recorded BONK pool fields and explicitly synthetic patrol runs. No network call is necessary to replay the policy.
+
+### What the worker actually does
+
+At the end of a window [the worker](patrol.py) commits one [policy receipt](policy.py) per change or error with the completion marker. Baseline and unchanged rows create none. `priority-recheck-v1` considers scored changes with an advancing previous window, a snapshot digest and a recognized paused `research-only-v1` decision. Valid reasons are source conflict, public notice, upper bound or verdict, unresolved checks and unknown holder time. Errors, missing evidence, ready decisions and unsupported inputs receive no priority. Rank is risk score descending, then full mint ascending. At most three positions are reserved per window. Overflow receives `window_cap`. All receipts have `trade_authorized=false`.
+
+At the next contiguous window [the store](watchlist.py) recomputes the prior decisions and freezes the new roster order. Only the same enrollment and interval in the same synthetic or worker mode qualify. Removing and re-adding a mint cannot revive its old priority. An interrupted worker resumes uncommitted reads in roster order. No extra price requests, accelerated timers, orders, chain writes or transfers result from priority. `none` means no task, `queued` awaits a run, `pending` has an assigned position, `skipped` means the new roster did not accept it, `expired` means the due window passed without a run, `failed` includes provider errors and aborted reads. Only `observed` links to a subsequent non-error observation. A new observation can still withhold its score.
+
+`GET /api/board` reads the latest started roster and up to four receipt windows within 48 runs. Running, missing, old and failed observations never borrow a previous price. Each receipt hashes its JSON fields except `sha256` with recursive key sorting, compact UTF-8, no trailing newline and no floats in the event projection. The later `follow_up` and market panel are separate reads. Recompute from the saved file locally.
+
+```sh
+python3 -B policy.py < tailcheck-board.json
+node chain/anchor.cjs hash
+```
+
+This checks policy consistency for the supplied events and the pinned alert bytes. It cannot authenticate the operator, prove completeness, re-score raw inputs or verify RPC. For a specific scheduled read, compare the full mint and window in `/api/changes?mint=<mint>&before=<window+1>&limit=1` against the event, then repeat for `due_window` and compare the returned snapshot hash with `follow_up.snapshot_sha256`. The browser uses Web Crypto on HTTPS or localhost. The offline Python verifier works without a browser.
 
 [Try a refusal offline](#try-it-without-a-key) · [Compare patrols](#compare-two-patrols) · [Check a live mint](#run-with-provider-access) · [MCP tools](#mcp-over-stdio)
 
@@ -16,14 +39,14 @@ TailCheck is a deterministic research tool. It has no wallet connection, signing
 
 ![Deployed patrol history on 2026-12-14: 07:49 UTC baseline and 08:00 UTC timer round, both 13/100 CAUTION with the draft paused](docs/screenshots/05-patrol.png)
 
-**In this checkout** · [Wallet patrol and alert feeds](#wallet-patrol-and-alert-feeds) · [Market evidence and preflight](#market-evidence-and-preflight). The dated deployment observations below predate these additions.
+**Earlier features** · [Wallet patrol and alert feeds](#wallet-patrol-and-alert-feeds) · [Market evidence and preflight](#market-evidence-and-preflight). The dated deployment observations below predate these additions.
 
 ## Verified on the live server, 2026-12-14 (UTC)
 
 - **Patrol is real and running.** BONK has 11 recorded observations from 07:49 to 12:30 UTC (one manual baseline, then the systemd timer every 30 minutes); the shared list holds **8 of 10 slots** since a public-wallet import at 11:29 UTC, and the 12:30 round finished `ok` with 8 mints. Three real `change` alerts are in the JSON/RSS inbox (09:00, 12:00, 12:01 UTC). Baselines and no-change rounds produce no alerts. Counts keep moving; check the home strip for the current round.
 - **The risk gate stops real tokens.** Fresh BONK and ANT decisions on Dec 14 both paused on `source_conflict` (exact supply disagreement between CoinGecko and finalized Solana RPC), so the draft endpoint requests no order and no simulation for them. No live token has reached `RESEARCH_READY` yet, and we did not loosen thresholds to manufacture one. The order-and-simulation plumbing was verified separately in a test harness on Dec 14: one Jupiter V2 unsigned order for 10,528 ANT atoms passed pair/amount/route/taker checks, and mainnet `simulateTransaction` returned `err: null` at slot 481409181. That proves the pipeline, not an approved trade; nothing was signed or broadcast.
 - **Our own Solana program, devnet.** Program `AzTrVMMaEVbxEr7GcZJ5z9cJJV8kT8q7Ckvb5wJCCr8i` (native Rust, no Anchor/Memo) holds a write-once record of the 09:00 UTC BONK change digest at account `3sxxkvbiz3rhyYo235FeYKMGjT7PeUpWR96aTz6hJgao`, transaction `3MFWetCNcUzMUmU2AETQCjaF4aHMNJ7HwEqNevNYG6uwq9skuw89rLgHHhZiE5QsFrH7T29GYA7HZKUKTyafDFUC`, slot 532982170. `GET /api/anchor` re-reads devnet and compares every field. Test network only; a digest proves bytes, not upstream truth, and the program is upgradeable.
-- **Boundaries.** Webhooks are off by default and off on the live server (RSS/JSON are the delivered feeds; no Telegram). No wallet connection, signing button, custody or broadcast. **136 offline tests** pass in an empty environment. We claim no real users or retention; the public examples are ours to verify, not adoption.
+- **Boundaries.** Webhooks are off by default and off on the live server (RSS/JSON are the delivered feeds; no Telegram). No wallet connection, signing button, custody or broadcast. That build ran 136 offline tests. The candidate runs 149 tests in an empty environment. We claim no real users or retention; the public examples are ours to verify, not adoption.
 
 ![Live BONK draft paused on a fresh check, 2026-12-14 12:39 UTC: no Jupiter order or simulation](docs/screenshots/07-draft-blocked.png)
 
@@ -59,7 +82,7 @@ A verified order can accompany a failed or unavailable simulation in API JSON. T
 
 The home strip reads the last run, current membership and total non-synthetic change/error count from existing APIs. It distinguishes missing, synthetic, overdue and failed runs. Pool medians display up to eight significant digits. More than sixteen formatted characters use scientific notation. The single-line cell has its own scroll area for extreme widths or font scaling.
 
-See [chain instructions](chain/README.md). Deployed on Solana devnet on 2026-12-14: program `AzTrVMMaEVbxEr7GcZJ5z9cJJV8kT8q7Ckvb5wJCCr8i`, record `3sxxkvbiz3rhyYo235FeYKMGjT7PeUpWR96aTz6hJgao` at slot 532982170, transaction `3MFWetCNcUzMUmU2AETQCjaF4aHMNJ7HwEqNevNYG6uwq9skuw89rLgHHhZiE5QsFrH7T29GYA7HZKUKTyafDFUC` (test network, no mainnet funds). The public receipt is `anchor.json`. An absent or malformed `anchor.json` hides the entire feature including discovery. Only a configured receipt enables `GET /api/anchor`. It compares a finalized devnet account to the archived BONK change, owner, publisher, layout and recorded clock. Timeout is three seconds. Verified results are cached for sixty seconds, unknown for ten. A match only verifies the bytes. The transaction is checked separately by the devnet client.
+See [chain instructions](chain/README.md). Deployed on Solana devnet on 2026-12-14: program `AzTrVMMaEVbxEr7GcZJ5z9cJJV8kT8q7Ckvb5wJCCr8i`, record `3sxxkvbiz3rhyYo235FeYKMGjT7PeUpWR96aTz6hJgao` at slot 532982170, transaction `3MFWetCNcUzMUmU2AETQCjaF4aHMNJ7HwEqNevNYG6uwq9skuw89rLgHHhZiE5QsFrH7T29GYA7HZKUKTyafDFUC` (test network, no mainnet funds). The public receipt is `anchor.json`. An absent or malformed `anchor.json` disables RPC verification and its discovery entry. The independent pinned local replay remains available. Only a configured receipt enables `GET /api/anchor`. It compares a finalized devnet account to the archived BONK change, owner, publisher, layout and recorded clock. Timeout is three seconds. Verified results are cached for sixty seconds, unknown for ten. A match only verifies the bytes. The transaction is checked separately by the devnet client.
 
 ## Optional patrol Webhooks
 
@@ -112,7 +135,7 @@ The optional smoke test needs permission to bind an ephemeral loopback port. It 
 
 1. [See a refusal](http://127.0.0.1:8403/?demo=1&case=refusal). Read **Score withheld**. The synthetic fixture has had its pools removed.
 2. [Restore the sample pools](http://127.0.0.1:8403/?demo=1). Open **How the verdict formed** and select a rule to inspect the threshold, raw inputs, source field and clock. Both fixture variants use **2026-12-11 00:00 UTC**.
-3. [Open Watchlist & patrol](http://127.0.0.1:8403/#patrol). A new database starts empty with no recorded patrol. **Use BONK mint** only fills the input. **Add to watchlist** saves the address. Reload to confirm it persists. A new entry has no observation until a worker checks it. With no key a worker records an error.
+3. [Open Watchlist & patrol](http://127.0.0.1:8403/#patrol). A new database starts empty with no recorded patrol. The following editing steps require a writable local list. **Use BONK mint** only fills the input. **Add to watchlist** saves the address. Reload to confirm it persists. A new entry has no observation until a worker checks it. With no key a worker records an error.
 
 ### Compare two patrols
 
@@ -161,7 +184,7 @@ For RPC, inspect `solana_rpc` on an uncached verdict or patrol record. Confirm `
 
 ## Wallet patrol and alert feeds
 
-Open [Wallet](http://127.0.0.1:8403/#wallet), enter a public Solana address and choose **Add wallet mints to patrol**. This separate action writes to a public list. The existing **Check wallet** still performs a first-page triage of up to three mints without writing. Enrollment does not run an investigation in the browser.
+On a writable local instance, open [Wallet](http://127.0.0.1:8403/#wallet), enter a public Solana address and choose **Add wallet mints to patrol**. This separate action writes to a public list. The existing **Check wallet** still performs a first-page triage of up to three mints without writing. Enrollment does not run an investigation in the browser.
 
 - One import reads up to **300 rows** from [CoinGecko wallet balances](https://docs.coingecko.com/reference/wallet-token-balances) for Solana, in up to three pages of 100. A positive balance and a valid mint are required. SOL including wrapped SOL, USDC and USDT are excluded by address. Use positive USD value or a positive unit price times balance when value is missing or rounded to zero. Invalid or negative values carry no rank. Duplicate mints take their largest observed value. The order is descending USD.
 - The list defaults to **10 shared slots** (also the Dec 14 live setting, deployment environment takes precedence), configurable from 1 to 30. Import commits in one SQLite transaction, skips existing members and never evicts someone else. The receipt separates added mints, existing mints, eligible mints truncated by capacity and unscanned balance rows. The last count may be unknown if the provider omits its total. Unscanned rows have no known eligibility. Pages are observations at different times. A failed lookup writes nothing.
@@ -216,6 +239,7 @@ See [OpenAPI on localhost](http://127.0.0.1:8403/api/openapi.json) and [the agen
 | Endpoint | Result |
 |---|---|
 | `POST /api/draft` | Full mint, public wallet and amount_atomic string. New investigation, gated unsigned order and simulation. |
+| `GET /api/board` | Latest roster, nullable page-one evidence, priority receipts, follow-up states and a separate archived replay. No parameters. |
 | `GET /api/anchor` | Only when configured. Verified devnet digest or unknown. |
 | `POST /api/webhooks` | Only when enabled. Subscribe, check delivery status or unsubscribe. |
 | `GET /api/preflight?mint=…&amount_usd=…` | One full mint and a positive finite USD size up to 1 trillion. Returns the verdict, `decision.pause`, `impact.estimate_pct`, assumptions, `market_structure` and nullable `spread_warning`. |
@@ -252,7 +276,9 @@ Call `tailcheck_verdict` with `q`, `tailcheck_wallet` with `address`, `tailcheck
 
 **Shared state.** [watchlist.py](watchlist.py) uses SQLite schema version 1. A new file is initialized on first use at `var/tailcheck.sqlite3`. Use the same absolute `TAILCHECK_DB` path for both processes in production, in a service-owned directory outside the release tree. Keep the directory at 0700 and file at 0600. The watchlist, runs and per-mint observations have separate lifetimes. There is no automatic pruning. Monitor disk use and back up SQLite consistently. Do not put the file on a shared network filesystem.
 
-**Public writes.** There are no accounts. Anyone reaching the write endpoints can fill the list or remove someone else's entry. Addresses must decode to 32 bytes in base58. Syntax alone cannot prove an initialized mint. Writes have a 512-byte body cap, cross-site checks and per-process rolling five-minute budgets of 8 per socket peer and 30 overall. A reverse proxy may share one peer allowance across visitors. Controls reset on restart. Apply edge access controls for a private group or set `WATCHLIST_WRITES=0` to freeze membership. No public endpoint triggers a worker.
+**Public writes.** Use `WATCHLIST_WRITES=0` to freeze all roster edits during public review. Checks, board, history, feeds and wallet triage remain readable. Local direct writes retain their previous default when this variable is unset. Forwarded requests also require `WATCHLIST_PROXY_WRITES=1` to opt into edits. Keep the origin on loopback behind a proxy that sets forwarding headers. Header presence is an extra restriction, never authentication. Read `GET /api/watchlist` and respect `writable`. A stale client receives HTTP 403 when frozen.
+
+There are no accounts. Anyone reaching the write endpoints can fill the list or remove someone else's entry. Addresses must decode to 32 bytes in base58. Syntax alone cannot prove an initialized mint. Writes have a 512-byte body cap, cross-site checks and per-process rolling five-minute budgets of 8 per socket peer and 30 overall. A reverse proxy may share one peer allowance across visitors. Controls reset on restart. Apply edge access controls for a private group or set `WATCHLIST_WRITES=0` to freeze membership. No public endpoint triggers a worker.
 
 **Patrol.** [patrol.py](patrol.py) runs once per invocation. Install the example [service](deploy/tailcheck-patrol.service) and [timer](deploy/tailcheck-patrol.timer) only after matching the account, checkout path, external environment file and database to the web service. The timer schedules UTC minutes 00 and 30. Starting the web server alone does not install it.
 

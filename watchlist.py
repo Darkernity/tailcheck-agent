@@ -6,6 +6,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+import policy
 from coingecko import is_mint
 
 
@@ -221,8 +222,37 @@ class Store:
             # A reduced operator limit leaves old entries visible but cannot silently skip them.
             for item in roster[self.limit:]:
                 item["over_limit"] = True
+            if (latest and latest["finished_at"] and latest["window"] + self.interval*60 == window
+                    and bool(latest["synthetic"]) == synthetic):
+                self.prioritize(db, latest, roster)
             db.execute("INSERT INTO runs VALUES (?,?,NULL,?,?)", (window, at, json.dumps(roster), synthetic))
             return db.execute("SELECT * FROM runs WHERE window=?", (window,)).fetchone()
+
+    @staticmethod
+    def events(db, window):
+        rows = db.execute("SELECT * FROM observations WHERE window=? AND status IN ('change','error') "
+                          "ORDER BY mint", (window,))
+        return {row["mint"]: {**Store.decode(row), "mint": row["mint"]} for row in rows}
+
+    def prioritize(self, db, latest, roster):
+        # Rebuild the complete decision before scheduling. Never import a queue
+        # from the browser, an earlier interval, another enrollment or a replay.
+        events = self.events(db, latest["window"])
+        if not events:
+            return
+        mode = "synthetic" if latest["synthetic"] else "worker"
+        expected = policy.receipts([policy.project(r) for r in events.values()], self.interval, mode)
+        if any(events[r["event"]["mint"]].get("priority_receipt") != r for r in expected):
+            return  # old workers have no receipts
+        old = {i["mint"]: i["added_at"] for i in json.loads(latest["roster"])}
+        priority = {r["event"]["mint"]: r for r in expected if r["rank"]}
+        for position, item in enumerate(roster, 1):
+            mint = item["mint"]
+            if mint in priority and old.get(mint) == item["added_at"] and not item.get("over_limit"):
+                item["priority_from"] = priority[mint]["sha256"]
+                item["priority_rank"] = priority[mint]["rank"]
+                item["original_position"] = position
+        roster.sort(key=lambda item: item.get("priority_rank", policy.CAP + 1))
 
     def pending(self, run):
         with self.connection() as db:
@@ -244,4 +274,19 @@ class Store:
 
     def finish(self, run, at):
         with self.connection(write=True) as db:
-            db.execute("UPDATE runs SET finished_at=? WHERE window=?", (at, run["window"]))
+            window = run["window"]
+            current = db.execute("SELECT * FROM runs WHERE window=?", (window,)).fetchone()
+            if current["finished_at"]:
+                return
+            events = self.events(db, window)
+            mode = "synthetic" if current["synthetic"] else "worker"
+            # Publish the complete window and all receipts in one commit. The
+            # v1 JSON column keeps both pre-upgrade reads and rollback intact.
+            for receipt in policy.receipts([policy.project(r) for r in events.values()], self.interval, mode):
+                mint = receipt["event"]["mint"]
+                record = {k: v for k, v in events[mint].items()
+                          if k not in ("window", "mint", "status", "observed_at")}
+                record["priority_receipt"] = receipt
+                db.execute("UPDATE observations SET record=? WHERE window=? AND mint=?",
+                           (json.dumps(record, allow_nan=False), window, mint))
+            db.execute("UPDATE runs SET finished_at=? WHERE window=?", (at, window))

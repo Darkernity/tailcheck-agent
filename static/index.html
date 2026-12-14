@@ -509,8 +509,8 @@ kbd{display:inline-block;padding:3px 6px;background:#222e36;border:1px solid #37
  <g fill="#6eeabe"><rect x="-241" y="-135" width="6" height="6"/><rect x="227" y="-124" width="6" height="6"/><rect x="217" y="209" width="6" height="6"/><rect x="-235" y="202" width="6" height="6"/></g>
 </g></svg></div>
 <div class="over inline"><i data-icon="scan"></i>Solana token risk</div>
-<h1>Get a verdict.<br><span class="green">Trace every point.</span></h1>
-<p>Check a mint against CoinGecko evidence. See whether the on-chain record agrees and what could pause a research draft.</p>
+<h1>Spot the change.<br><span class="green">Trace the decision.</span></h1>
+<p>Compare Solana pool prices, see which changes pause a draft and follow the next scheduled check. No wallet required.</p>
 </section>
 <section id="search" aria-label="Token search">
 <form id="f" class="search">
@@ -529,6 +529,11 @@ kbd{display:inline-block;padding:3px 6px;background:#222e36;border:1px solid #37
  <a href="#patrol" id="patrol-roster">Watchlist · unknown</a>
  <a href="#alerts" id="patrol-alerts">Alerts · unknown</a>
 </div>
+<nav id="quick-path" aria-label="Explore in 60 seconds">
+ <a href="#board"><span>01</span><b>Pool spreads</b><small id="board-count">Patrol board</small></a>
+ <a href="#receipts"><span>02</span><b>Recheck queue</b><small id="receipt-count">Policy receipts</small></a>
+ <a href="#devnet"><span>03</span><b>BONK proof</b><small id="proof-state">Devnet · unknown</small></a>
+</nav>
 <details class="panel fold" id="preflight">
 <summary><i data-icon="layers"></i>Trade preflight <span class="signal">Size · spread · draft pause</span></summary>
 <p class="small muted">Check a full mint at a specific USD size. Research only. No wallet connection, trade or quote.</p>
@@ -556,6 +561,30 @@ kbd{display:inline-block;padding:3px 6px;background:#222e36;border:1px solid #37
 <div id="draft-result" tabindex="-1"></div>
 </details>
 <div id="out" tabindex="-1"></div>
+<section class="panel" id="board" aria-labelledby="board-title">
+ <div class="row"><h2 id="board-title">Patrol board</h2>
+ <div class="flex"><div class="board-sort small" role="group" aria-label="Rank patrol">
+ <button aria-pressed="true" data-sort="spread">Spread</button><button aria-pressed="false" data-sort="risk">Risk</button></div>
+ <button id="board-refresh" class="ghost">Refresh</button></div></div>
+ <p id="board-status" class="small muted" role="status">Patrol data unknown</p>
+ <div id="board-rows"></div>
+ <div class="row small"><p class="muted">CoinGecko pools · page 1 per mint. Spread = (high − low) / median. No external reference price.</p>
+ <a href="#receipts">Follow the rechecks ↓</a></div>
+</section>
+<section class="panel" id="receipts" aria-labelledby="receipt-title">
+ <div class="row"><h2 id="receipt-title">Recheck queue</h2><a class="small" href="#devnet">BONK proof ↓</a></div>
+ <p class="small muted">Each round moves up to three scored changes with paused drafts to the front of the next patrol. Highest risk score first. No extra calls or trades.</p>
+ <p id="recheck-summary" class="small" role="status">Follow-up unknown</p>
+ <div class="tools"><button class="btn" id="verify-board" disabled>Recompute policy &amp; hashes</button>
+ <button class="ghost" id="board-download" disabled>Save evidence JSON</button></div>
+ <p class="small" role="status" id="verify-state">Receipts unknown</p>
+ <div id="receipt-rows"></div>
+</section>
+<section class="panel" id="devnet" aria-labelledby="devnet-title">
+ <h2 id="devnet-title">BONK · a change you can verify</h2>
+ <div id="archive-body" class="small muted">Archived alert unknown</div>
+ <div id="proof-body" class="small muted">Devnet verification unknown</div>
+</section>
 <section id="stories" aria-label="Examples">
 <div class="row sectionhead"><h2 class="over">Example checks</h2><a class="inline muted small" href="#wallet">Try wallet triage <i data-icon="chev"></i></a></div>
 <div class="cases">
@@ -575,7 +604,7 @@ kbd{display:inline-block;padding:3px 6px;background:#222e36;border:1px solid #37
 <div><h2 class="inline"><i data-icon="wallet"></i>Wallet triage &amp; patrol</h2><p class="muted small">Check up to three of the largest priced non-major holdings. No connection or signature. <a href="/?wallet=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs">Recheck a public wallet →</a></p></div>
 <form id="wallet-form" class="entry"><input id="wallet-address" aria-label="Public Solana wallet address" maxlength="44" required placeholder="Public Solana wallet address" spellcheck="false" autocomplete="off" autocapitalize="none"><button class="ghost" id="wallet-go">Check wallet <i data-icon="arrow"></i></button></form>
 <div class="enroll"><div><h3>Patrol priced holdings</h3>
-<p class="muted small">Adds non-major mints to the <a href="#patrol">public list</a> in descending USD value. Up to 300 balance rows. Excludes SOL, USDC and USDT. The list stores mints only. Anyone can view or remove them.</p>
+<p class="muted small" id="wallet-import-caption">Adds non-major mints to the <a href="#patrol">public list</a> in descending USD value. Up to 300 balance rows. Excludes SOL, USDC and USDT. Only mints are enrolled. Removal requires write access.</p>
 <p id="wallet-cap" class="mono">Checking shared capacity…</p></div>
 <button type="button" class="btn" id="wallet-enroll" disabled>Add wallet mints to patrol</button></div>
 <div id="enrollment" role="status" class="small"></div>
@@ -1239,7 +1268,7 @@ function choose(d,q){
  <div class="tools">${solscan(c.mint)}<a class="ghost" href="${tokenURL(c.mint)}">Check this mint ${icon('arrow')}</a></div></article>`).join('')}</div></section>`;
 }
 let busy=false,activeQuery=location.search;
-const sections=['#draft','#reason-trail','#preflight','#structure','#alerts','#notice','#freshness','#measurements','#ledger','#trace','#pools','#authority','#rpc-check','#patrol','#size-panel','#gaps','#verdict','#stories','#wallet','#api','#next','#market-panel'];
+const sections=['#board','#receipts','#devnet','#draft','#reason-trail','#preflight','#structure','#alerts','#notice','#freshness','#measurements','#ledger','#trace','#pools','#authority','#rpc-check','#patrol','#size-panel','#gaps','#verdict','#stories','#wallet','#api','#next','#market-panel'];
 function jump(hash){
  const element=sections.includes(hash)&&$(hash);
  if(!element||element.hidden)return false;
@@ -1439,4 +1468,5 @@ $('#market-panel').ontoggle=async()=>{
 </script>
 <script src="/static/patrol.js"></script>
 <script src="/static/draft.js"></script>
+<script src="/static/board.js"></script>
 </body></html>

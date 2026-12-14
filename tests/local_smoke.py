@@ -53,6 +53,12 @@ def check(base=None):
     seed()
     observed = request("/api/changes?mint=" + MINT)["observations"]
     assert len(observed) == 7 and all(row["synthetic"] for row in observed)
+    board = request("/api/board")
+    import policy
+    assert policy.verify(board)["receipts_checked"] > 0
+    assert all(b["synthetic"] for b in board["rounds"])
+    assert board["archive"]["receipt"]["action"] == "replay_only"
+    assert b"/api/board" in request("/static/board.js")
     inbox = request("/api/alerts")
     assert inbox["items"] == [] and inbox["total"] == 0
     assert ElementTree.fromstring(request("/api/alerts.rss")).tag == "rss"
@@ -101,6 +107,10 @@ def check(base=None):
         run = patrol.run_once()
         assert run["status"] == "error" and not run["synthetic"]
         item = request("/api/alerts")["items"][0]
+        readback = request("/api/board")["rounds"][0]["items"][0]
+        assert readback["receipt"]["mode"] == "worker"
+        assert readback["receipt"]["reason"] == "observation_error"
+        assert readback["follow_up"] == {"state":"none"}
         assert item["mint"] == BONK and item["risk_score"] is None and "503" in item["summary"]
         assert ElementTree.fromstring(request("/api/alerts.rss")).findtext("./channel/item/guid") == item["id"]
         print("PASS · real unconfigured worker error, empty score, JSON and RSS", item["id"])

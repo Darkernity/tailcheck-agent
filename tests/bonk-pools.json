@@ -1,0 +1,62 @@
+{
+  "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  "as_of": "2026-12-14T11:29:08.522733Z",
+  "risk_score": 10,
+  "verdict": "CAUTION",
+  "snapshot_sha256": "6c93c4af9e6cf2070ba342f4b3fd5f81021b53f19d7d6f5e049fe981179a2975",
+  "token": {
+    "name": "Bonk",
+    "symbol": "Bonk",
+    "decimals": 5,
+    "coingecko_coin_id": "bonk",
+    "image_url": "https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587"
+  },
+  "decision": {
+    "policy": "research-only-v1",
+    "state": "RETRY_REQUIRED",
+    "pause": true,
+    "allow_research_draft": false,
+    "reasons": [
+      "source_conflict"
+    ]
+  },
+  "origin": "Recorded public BONK verdict on 2026-12-14. Selected page-one fields, historical test only.",
+  "market_structure": {
+    "scope": "CoinGecko token pools, page 1 only",
+    "fetched_at": "2026-12-14T11:29:08.390773Z",
+    "pool_count": 20,
+    "priced_count": 20,
+    "reserve_count": 20,
+    "median_usd": 1.8842923465e-06,
+    "low_usd": 1.8715778534537918e-06,
+    "high_usd": 1.89874402e-06,
+    "spread_pct": 1.441717183465095,
+    "spread_warning_pct": 2.0,
+    "spread_warning": false,
+    "total_reserve_usd": 656782.1022,
+    "deepest_share_pct": 27.51807317748191,
+    "liquidity_hhi": 1569.5039455209178
+  },
+  "prices": [
+    1.878561253e-06,
+    1.881959956e-06,
+    1.875243068e-06,
+    1.88439812e-06,
+    1.89874402e-06,
+    1.875287662e-06,
+    1.875376106e-06,
+    1.884186573e-06,
+    1.885296652e-06,
+    1.880723934e-06,
+    1.8954349840491238e-06,
+    1.884579561e-06,
+    1.884604709e-06,
+    1.8715778534537918e-06,
+    1.8867060785643786e-06,
+    1.877133114e-06,
+    1.88547465e-06,
+    1.8796390249629404e-06,
+    1.897496928584996e-06,
+    1.8876562441246388e-06
+  ]
+}
