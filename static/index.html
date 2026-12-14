@@ -1,166 +1,465 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TailCheck Agent — Solana token due diligence</title><style>
-*{box-sizing:border-box}body{margin:0;background:#0B0E11;color:#E6EDF3;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1360px;margin:auto;padding:16px}h1{font-size:20px;margin:0}h2{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#9AA5B4;margin:0 0 8px}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.muted{color:#9AA5B4}.small{font-size:11px}
-header{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
-.panel{background:#12161C;border:1px solid #232B36;border-radius:6px;padding:12px 14px;margin-bottom:12px}
-form{display:flex;gap:8px}input{flex:1;height:40px;background:#0E1217;color:#E6EDF3;border:1px solid #354254;border-radius:4px;padding:0 10px;font-family:ui-monospace,Menlo,monospace}
-button{height:40px;padding:0 14px;background:#16C784;border:0;border-radius:4px;font-weight:700;cursor:pointer}
-.chip{height:28px;background:#181E27;color:#E6EDF3;border:1px solid #232B36;font-weight:600;margin:8px 6px 0 0}
-.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.kpi{background:#0E1217;border:1px solid #232B36;border-radius:4px;padding:8px}.kpi b{font-size:15px;font-variant-numeric:tabular-nums}
-.wallet-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px}.wallet-cards,.wallet-address{overflow-wrap:anywhere}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:6px 10px;border-bottom:1px solid #232B36;text-align:left;vertical-align:top}
-th{color:#647082;font-size:11px;text-transform:uppercase}.r{text-align:right}.wrap{overflow-x:auto}.grid>div{min-width:0}td.mono{word-break:break-all}
-.pill{display:inline-block;padding:3px 9px;border-radius:4px;font-weight:800;font-size:12px}
-.LOWER_RISK{background:rgba(22,199,132,.12);color:#16C784}.CAUTION{background:rgba(240,185,11,.12);color:#F0B90B}
-.HIGH_RISK,.SEVERE_RISK{background:rgba(234,57,67,.12);color:#EA3943}
-.INSUFFICIENT_EVIDENCE{background:#1E1912;color:#F0B90B;border:1px solid #D97706}
-.up{color:#16C784}.down{color:#EA3943}#err{display:none;border:1px solid #EA3943;background:rgba(234,57,67,.08)}
-a{color:#3B82F6}ol{margin:4px 0;padding-left:20px}footer{color:#9AA5B4;padding:12px 0}
-@media(max-width:768px){main{padding:12px}.grid{grid-template-columns:1fr}form{flex-direction:column}button,input{min-height:44px}}
-</style></head><body><main>
-<header><div><h1>TailCheck Agent</h1><div class="muted">Read-only due diligence for Solana's long tail. Deterministic rules, explicit uncertainty, evidence you can verify — and a refusal when the evidence is not there.</div></div>
-<div class="small muted">Data by <a href="https://www.coingecko.com/en/api">CoinGecko API</a> · <a href="/llms.txt">Agent API</a> · <a href="#wallet">Wallet triage</a></div></header>
-<section class="panel"><form id="f"><input id="q" placeholder="Solana mint address, ticker, or CoinGecko id — e.g. BONK" autocomplete="off">
-<button id="go">Run due diligence</button></form><div id="examples"></div><p><a href="/?fixture=1">Open synthetic offline example</a></p>
-<div class="small muted" style="margin-top:8px">The mint is the identity. If a ticker maps to several Solana mints, TailCheck asks you to choose instead of guessing.</div></section>
-<section class="panel" id="err"></section><div id="out"></div>
-<section class="panel" id="wallet"><h2>Solana wallet triage</h2>
-<form id="wallet-form"><input id="wallet-address" aria-label="Solana wallet address" placeholder="Public Solana wallet address" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-<button id="wallet-go" type="submit">Check wallet</button></form>
-<button id="wallet-example" class="chip" type="button" data-address="J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs">Try a public wallet</button>
-<span class="small muted">Read public balances and check up to three non-major holdings.</span></section>
-<div id="wallet-out" aria-live="polite"></div>
-<section class="panel"><h2>Solana ecosystem — largest by market cap (live)</h2><div id="markets" class="muted">Loading live CoinGecko data…</div></section>
-<footer>Data by CoinGecko API. TailCheck verdicts and risk scores are computed independently by TailCheck Agent from retrieved data; they are not CoinGecko ratings or fields, and not financial advice. Read-only: no wallet connection, no signatures, no trades.</footer>
-</main><script>
+<meta name="referrer" content="no-referrer">
+<title>TailCheck Agent · Solana mint due diligence</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1015;--surface:#121a22;--edge:#293644;--quiet:#a3b3c5;--text:#eff5f9;--mint:#6ce4b7;--gold:#ffd078;--red:#ff8c93}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1152px,100%);padding:0 24px 28px;margin:auto;overflow-wrap:anywhere}
+header,.row,.tools,.examples,nav,form,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding:20px 0;border-bottom:1px solid var(--edge);margin-bottom:24px}
+a{color:#94ccff;text-underline-offset:4px}
+.brand{color:var(--text);text-decoration:none;font-size:21px;letter-spacing:-.6px;font-weight:740;gap:9px}
+.brand svg,.up,.accent{color:var(--mint)}
+nav,.small,footer{font-size:13px}nav{gap:18px}
+.mono,.over,.pill,code,th{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.muted,footer,th,.over{color:var(--quiet)}
+.mono{font-size:13px}
+.over,th{font-size:12px;text-transform:uppercase;letter-spacing:.07em;font-weight:600}
+#intro{margin:42px 0 24px;max-width:760px}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(31px,5vw,54px);letter-spacing:-.045em;line-height:1.12}
+h2{font-size:18px;letter-spacing:-.02em}h3{font-size:15px}
+#intro p{color:#bdccd9;font-size:17px}
+.panel{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:20px;margin-bottom:16px;min-width:0}
+label{display:block;font-weight:600;margin-bottom:8px}
+button,input,select,.btn{font:inherit;border-radius:7px;min-width:0;padding:10px 14px;min-height:44px}
+input,select{color:inherit;background:var(--bg);border:1px solid #435469}
+input{flex:1;font-family:ui-monospace,Menlo,monospace}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:1px solid transparent;color:#07251d;font-weight:680;background:var(--mint);text-decoration:none}
+button:hover,.btn:hover{filter:brightness(1.14)}button:disabled,select:disabled,input:disabled{cursor:wait;opacity:.65}
+.ghost{color:var(--text);border:1px solid #415367;background:#1a2834;font-size:14px}
+.examples{margin-top:12px;font-size:14px;gap:8px 15px}
+.examples a,.tools a,nav a{text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid #94ccff;outline-offset:4px}
+[tabindex="-1"]:focus{outline:none}
+section,[id]{scroll-margin-top:18px}
+#stories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 24px}
+.story{display:block;color:var(--text);text-decoration:none;border:1px solid var(--edge);border-radius:10px;padding:15px 18px}
+.story:hover{border-color:var(--mint);text-decoration:none;background:var(--surface)}
+.story b,.story span{display:block}.story b{margin:6px 0;font-size:16px}
+.story b::after{content:' →';color:var(--mint)}
+.story .muted{font-size:14px}
+body.active #intro{display:none}
+#out:empty{display:none}
+body.pending .story,body.pending #examples a[href^="/?"]{opacity:.6;pointer-events:none}
+#out:not(:empty)~#stories .muted{display:none}
+#out:not(:empty)~#stories .story{padding:10px 15px}
+#out:not(:empty)~#stories b{font-size:14px}
+.grid,.kpis,.wallet-cards,.facts{display:grid;gap:14px;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+.grid>div,.facts>div{min-width:0}
+.kpis{grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:var(--bg);padding:12px;border-radius:7px;min-width:0}
+.kpi b{font-size:16px}
+.wallet-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr))}
+.wallet-cards p{margin:10px 0}
+.result{border-top:3px solid var(--tone,var(--mint))}
+.result h2{font-size:clamp(22px,3vw,31px);margin:0}
+.result .mono{color:var(--quiet)}
+.result .lead{font-size:18px;line-height:1.4;margin:14px 0 8px;font-weight:580}
+.facts{grid-template-columns:1fr 1.2fr 1.6fr;gap:20px;margin:20px 0 15px}
+.facts b{display:block;font-size:25px;letter-spacing:-.03em;margin:2px 0}
+.facts small{display:block;color:var(--quiet);font-size:13px}
+.result .note,#out .warning{border-left:3px solid var(--gold);background:#2a2520;color:#ffe4ad;padding:10px 14px;margin:12px 0}
+.pill{display:inline-block;padding:5px 10px;border-radius:5px;font-weight:700;font-size:13px;background:#24303c}
+.LOWER_RISK{color:var(--mint);background:#12352d}.CAUTION,.INSUFFICIENT_EVIDENCE{color:var(--gold);background:#3b2d13}
+.HIGH_RISK,.SEVERE_RISK{color:var(--red);background:#402129}.down{color:var(--red)}
+.tools{font-size:14px;margin:15px 0 4px;border-top:1px solid var(--edge);padding-top:13px;gap:10px 18px}
+#fallback{width:100%;margin-top:12px;font:inherit}
+#size{width:100%;margin-bottom:10px}#ratio{font-size:22px;font-weight:650;color:var(--mint);display:block}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}
+.r{text-align:right}.wrap{max-width:100%;overflow-x:auto;overflow-wrap:normal}
+.wrap td.mono{overflow-wrap:anywhere;min-width:100px}.wrap .mono{overflow-wrap:anywhere;max-width:380px}
+#ledger table{min-width:620px}#pools table{min-width:615px}
+ol,ul{margin:6px 0 12px;padding-left:22px}
+li+li{margin-top:4px}
+summary{cursor:pointer;font-weight:650}details[open]>summary{margin-bottom:12px}
+footer{padding:12px 0}
+progress{accent-color:var(--mint);width:100%;height:8px}
+@media(max-width:800px){
+ main{padding:0 15px 20px}header{margin-bottom:15px;padding:14px 0}#intro{margin:20px 0 16px}
+ .grid,#stories{grid-template-columns:1fr;gap:0}
+ .story{padding:12px 15px;margin-bottom:9px}.story b{margin:2px 0}
+ .panel{padding:15px}form{gap:9px}form input{flex-basis:100%;order:-1}
+ form button,form select{flex:1;font-size:14px;padding-inline:8px}
+ .facts{grid-template-columns:1fr 1fr;gap:12px}.facts div:last-child{grid-column:1/-1}
+ .facts b{font-size:21px}nav{gap:12px}.result .lead{font-size:16px}
+ .tools{gap:12px}.tools a{padding:6px 0}.examples{gap:8px 14px}
+}
+</style>
+</head>
+<body><main>
+<header>
+ <a class="brand" href="/"><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M26 17v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4h13"/><path d="m10 14 6 6L29 6"/></svg>TailCheck Agent</a>
+ <nav><a href="#wallet">Wallet triage</a><a href="#api">MCP &amp; API</a><a href="https://www.coingecko.com/en/api">Powered by CoinGecko API</a></nav>
+</header>
+<section id="intro">
+ <div class="over">Solana token due diligence · Read-only</div>
+ <h1>No evidence, <span class="accent">no score.</span></h1>
+ <p>Check a mint before trusting a ticker. TailCheck explains the risks, shows its sources and refuses to score when key evidence is missing.</p>
+</section>
+<section class="panel">
+ <label for="q">Solana mint, ticker or CoinGecko ID</label>
+ <form id="f">
+  <input id="q" required maxlength="120" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Paste a mint or try BONK">
+  <select id="mode" aria-label="Lookup mode"><option value="">Mint or ID first</option><option value="ticker">Exact ticker</option></select>
+  <button id="go" type="submit">Check token →</button>
+ </form>
+ <div class="examples" id="examples"><span class="muted">Live mints</span>
+  <a href="/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&amp;auto=1">BONK ↗</a>
+  <a href="/?q=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&amp;auto=1">JUP</a>
+  <a href="/?q=4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R&amp;auto=1">RAY</a>
+  <a href="/?q=EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm&amp;auto=1">WIF</a>
+  <a href="#stories">Try a case ↓</a>
+ </div>
+</section>
+<div id="out" tabindex="-1"></div>
+<section id="stories" aria-label="Investigations">
+ <a class="story" href="/?wallet=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs">
+  <span class="over">Live · wallet</span><b>Recheck a past risk flag</b>
+  <span class="muted">Inspect today’s holdings in the original public wallet. The flagged token may be gone.</span></a>
+ <a class="story" href="/?demo=1&amp;case=refusal">
+  <span class="over">Synthetic · offline</span><b>See a refusal</b>
+  <span class="muted">Remove the pool records from a sample and run the same rules. See why the score disappears.</span></a>
+ <a class="story" href="/?q=PEPE&amp;mode=ticker&amp;auto=1">
+  <span class="over">Live · exact ticker</span><b>Check PEPE for name clashes</b>
+  <span class="muted">Search by symbol, even if it matches a coin ID. Choose a mint if several match.</span></a>
+</section>
+<section class="panel" id="wallet">
+ <h2>Wallet triage</h2>
+ <p class="muted">Check up to three of the largest priced non-major holdings. Public addresses only. No wallet connection or signature.</p>
+ <form id="wallet-form">
+  <input id="wallet-address" aria-label="Public Solana wallet address" maxlength="44" placeholder="Public Solana wallet address" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+  <button id="wallet-go" type="submit" class="ghost">Check wallet →</button>
+ </form>
+</section>
+<details class="panel" id="api">
+ <summary>For agents · MCP, JSON &amp; offline replay</summary>
+ <p>Use <code>tailcheck_verdict</code> with a mint, <code>tailcheck_wallet</code> with a public address, or <code>tailcheck_health</code>. A refused verdict returns a null score.</p>
+ <nav><a href="/llms.txt">Agent API</a><a href="/api/openapi.json">OpenAPI</a><a href="https://github.com/Darkernity/tailcheck-agent#mcp-over-stdio">MCP setup</a><a href="/?demo=1">Synthetic offline example</a></nav>
+</details>
+<details id="market-panel" class="panel">
+ <summary>Solana ecosystem by market cap · load live data</summary>
+ <div id="markets" aria-live="polite"></div>
+</details>
+<footer>Powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>. TailCheck computes its own risk scores. They are independent of CoinGecko ratings. Read-only research. No trades or financial advice.</footer>
+</main>
+<script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const usd=v=>v==null?'—':'$'+Number(v).toLocaleString('en-US',{maximumFractionDigits:Number(v)<1?8:0});
 const measuredPercent=raw=>{
  if(typeof raw==='number')return Number.isFinite(raw)?raw:null;
  if(typeof raw!=='string'||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/i.test(raw.trim()))return null;
  const v=Number(raw);return Number.isFinite(v)?v:null;
 };
 const pct=raw=>{const v=measuredPercent(raw);return v==null?'—':`<span class="${v>=0?'up':'down'}">${v>=0?'+':''}${v.toFixed(2)}%</span>`;};
-const verdictBadge=v=>`<span class="pill ${esc(v??'muted')}">${esc(v??'Verdict unavailable')}</span>`;
-const EXAMPLES=[['BONK','DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'],['JUP','JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'],['RAY','4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R'],['WIF','EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm']];
-$('#examples').innerHTML=EXAMPLES.map(e=>`<button class="chip" data-q="${e[1]}">${e[0]} mint</button>`).join('')+'<span class="small muted">mints verified against CoinGecko platforms.solana</span>';
-document.querySelectorAll('#examples [data-q]').forEach(b=>b.onclick=()=>{$('#q').value=b.dataset.q;run()});
-let runId=0;
-async function run(){const q=$('#q').value.trim();if(!q)return;const id=++runId;
- history.replaceState(null,'','/?q='+encodeURIComponent(q)+'&auto=1');
- $('#err').style.display='none';$('#out').innerHTML='<section class="panel muted">Agent running: resolving mint → calling CoinGecko onchain tools → applying versioned rules…</section>';
- $('#go').disabled=true;
- try{const r=await fetch('/api/verdict?q='+encodeURIComponent(q));const d=await r.json();if(id!==runId)return;
-  if(r.status===409){$('#out').innerHTML=`<section class="panel"><h2>Ambiguous ticker — choose a mint</h2><p class="muted">Several Solana mints match. TailCheck will not guess.</p><div class="wrap"><table><tr><th>Coin</th><th>Symbol</th><th>Rank</th><th>Mint</th></tr>${d.candidates.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.symbol)}</td><td>${esc(c.market_cap_rank)}</td><td><a href="/?q=${encodeURIComponent(c.mint)}&auto=1" class="mono">${esc(c.mint)}</a></td></tr>`).join('')}</table></div></section>`;return}
-  if(!r.ok)throw new Error((d.error||r.status)+' '+(d.detail||''));
-  render(d);
- }catch(e){if(id!==runId)return;$('#out').innerHTML='';const x=$('#err');x.style.display='block';
-  x.innerHTML=`<h2>Investigation failed — no score invented</h2><div class="mono">${esc(e.message)}</div><div class="muted small">${new Date().toISOString()} · upstream errors are shown, never replaced with sample data.</div>`}
- finally{$('#go').disabled=false}}
-function render(d){const m=d.metrics,v=k=>m[k]?.value,t=d.token;
+const usd=raw=>{
+ const v=measuredPercent(raw);
+ if(v==null)return '—';
+ if(v>0&&v<.00000001)return '<$0.00000001';
+ return '$'+v.toLocaleString('en-US',{maximumFractionDigits:v<1?8:2});
+};
+const credit='Powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>';
+const readable=s=>String(s??'—').replaceAll('_',' ');
+const key=encodeURIComponent;
+const at=s=>String(s??'—').replace('T',' ').replace(/(\.\d+)?(Z|\+00:00)$/,' UTC');
+const verdictBadge=v=>`<span class="pill ${esc(v??'muted')}">${esc(v==='INSUFFICIENT_EVIDENCE'?'REFUSED':readable(v||'Verdict unavailable'))}</span>`;
+const tokenURL=m=>"/?q="+key(m)+"&auto=1";
+const solscan=(m,type='token')=>/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(m)
+ ?`<a href="https://solscan.io/${type}/${key(m)}" target="_blank" rel="noopener noreferrer">Solscan ↗</a>`:'';
+const list=items=>`<ul>${items.map(x=>`<li>${esc(readable(x))}</li>`).join('')}</ul>`;
+const names={
+ dex_liquidity:'DEX reserves',liquidity_concentration:'Share in one pool',
+ holder_concentration_top10:'Top 10 holders’ share',holder_concentration_top1:'Largest holder’s share',
+ volume_to_mcap:'24h volume relative to market cap',fdv_to_mcap:'Fully diluted value relative to market cap',
+ pool_count:'Pool count',oldest_pool_age:'Age of oldest pool',trader_breadth:'Distinct traders',
+ volatility_24h:'24h price move',volatility_1h:'1h price move',geckoterminal_unverified:'Unverified on GeckoTerminal',
+ mint_authority:'Minting permission',freeze_authority:'Freezing permission',honeypot:'Honeypot flag',
+ developer_holding:'Developer share',coingecko_listing:'CoinGecko listing',public_notice:'Public notice'
+};
+const label=k=>names[k]||readable(k);
+function reason(d){
+ if(d.refused)return 'No score. Required evidence is missing or invalid — '+d.missing_mandatory.map(readable).join(', ')+'.';
+ if(d.manual_review_required&&d.risk_score<=24)return 'A CoinGecko notice raises the label to CAUTION. It adds zero points and needs human review.';
+ return ({LOWER_RISK:'Fewer risk signals met the thresholds. This does not establish safety.',
+  CAUTION:'The risk points put this mint in the caution range. Review the largest contributors.',
+  HIGH_RISK:'Several warning signs warrant a closer review.',
+  SEVERE_RISK:'The score reached the highest risk band. Check the evidence behind it.'})[d.verdict]||'Review the evidence.';
+}
+function drivers(d){
+ const items=d.evidence.filter(e=>e.points>0).sort((a,b)=>b.points-a.points).slice(0,3);
+ return items.length?items.map(e=>label(e.rule)+' +'+e.points).join(' · '):'No points added by the rules.';
+}
+function coverage(d){
+ const v=measuredPercent(d.uncertainty.coverage);
+ return d.refused||v==null?'Not evaluated':`${Math.round(v*100)}% · ${Math.round(v*6)} of 6`;
+}
+const interval=d=>d.score_interval?.join('–')??'—';
+function conclusion(d){
+ return [d.demo?'TailCheck · SYNTHETIC OFFLINE EXAMPLE':'TailCheck · Powered by CoinGecko API · https://www.coingecko.com/en/api',
+  `${d.token.name||'Token'} (${d.token.symbol||'—'}) · ${d.mint}`,
+  `${d.verdict} · ${d.refused?'No score':d.risk_score+'/100 · sensitivity '+interval(d)+' · optional checks '+coverage(d)}`,
+  reason(d),d.refused?'':drivers(d),
+  d.public_notice?'CoinGecko notice · '+String(d.public_notice).replace(/<[^>]*>/g,''):'',
+  d.gaps.length?'Gaps · '+d.gaps.map(readable).join(' / '):'',
+  at(d.as_of)+' · '+d.rules_version,'TailCheck rules. No financial advice.'].filter(Boolean).join('\n');
+}
+function setupCopy(d){
+ const copy=$('#copy'),fallback=$('#fallback'),status=$('#copy-status');
+ copy.onclick=async()=>{
+  const text=conclusion(d);
+  try{
+   await navigator.clipboard.writeText(text);
+   status.textContent='Copied';fallback.hidden=true;
+  }catch{
+   status.textContent='Select and copy below.';
+   fallback.hidden=false;fallback.value=text;fallback.focus();fallback.select();
+  }
+ };
+}
+function ratio(amount,reserve){
+ const a=measuredPercent(amount),r=measuredPercent(reserve);
+ if(r==null||r<=0)return 'Reserve unavailable';
+ if(a==null||a<=0)return 'Enter a positive USD amount';
+ const p=a/r*100;
+ if(!Number.isFinite(p))return 'Amount out of range';
+ return (p<.01?'<0.01':p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}))+'% of reserve';
+}
+function rpcPanel(r){
+ if(!r)return '';
+ if(r.status==='disabled')return '<p class="muted small">Optional Solana RPC check disabled.</p>';
+ return `<section class="panel"><h2>Solana RPC · unscored</h2>
+ <p class="small">getAccountInfo · ${esc(at(r.fetched_at))}${r.slot!=null?' · slot '+esc(r.slot):''}</p>
+ ${r.status==='ok'?`<p>${esc(r.program)} · Mint authority ${esc(r.mint_authority)} · Freeze authority ${esc(r.freeze_authority)}</p>
+ ${r.conflicts.length?`<p class="down">Conflicts with CoinGecko on ${esc(readable(r.conflicts.join(', ')))}</p>`:''}
+ <p class="muted">Extensions · ${esc(r.extensions?.join(', ')|| (r.extensions?'None reported':'Unknown'))}</p>`
+ :`<p>Authority check ${esc(readable(r.status))}. No verification inferred.</p>`}</section>`;
+}
+function render(d){
+ const m=d.metrics,v=k=>m[k]?.value,t=d.token,reserve=v('deepest_pool_reserve_usd');
  const kpi=(l,x)=>`<div class="kpi"><div class="small muted">${l}</div><b>${x}</b></div>`;
+ const check=d.solana_rpc;
+ const tone=d.refused||d.verdict==='CAUTION'?'gold':d.verdict==='LOWER_RISK'?'mint':'red';
+ const dataURL=d.demo?'/api/demo'+(d.demo_case==='refusal'?'?case=refusal':''):'/api/verdict?q='+key(d.mint);
  $('#out').innerHTML=`
- <section class="panel"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-  <span style="font-size:18px;font-weight:600">${esc(t.name)} <span class="muted">${esc(t.symbol)}</span></span>
-  ${verdictBadge(d.verdict)}
-  <b>${d.risk_score==null?'REFUSED (—)':'TailCheck risk '+esc(d.risk_score)+'/100'}</b>
-  <span class="muted">uncertainty: ${esc(d.uncertainty.level)} · coverage ${esc(d.uncertainty.coverage)}</span></div>
-  <div class="mono small" style="margin-top:6px">${esc(d.mint)}</div>
-  <p>${esc(d.report.summary)}</p>
-  ${d.public_notice?`<p class="down"><b>CoinGecko public notice:</b> ${esc(d.public_notice.replace(/<[^>]+>/g,''))}</p>`:''}
-  <div class="small muted">checked ${esc(d.as_of)} · rules ${esc(d.rules_version)} · snapshot sha256 <span class="mono">${esc(d.snapshot_sha256.slice(0,16))}…</span> · score is TailCheck's own, not a CoinGecko field</div></section>
+ <section class="panel result" id="verdict" style="--tone:var(--${tone})">
+  ${d.demo?`<p class="note"><strong>SYNTHETIC OFFLINE EXAMPLE</strong> · ${d.refused?'Pool records removed from the fixture.':'Fictional token and market.'} No live data.</p>`:''}
+  <div class="row"><h2>${esc(t.name||'Unknown token')} <span class="muted">${esc(t.symbol)}</span></h2>${verdictBadge(d.verdict)}</div>
+  <div class="mono">${esc(d.mint)} ${d.demo?'':solscan(d.mint)}</div>
+  <p class="lead">${esc(reason(d))}</p>
+  ${d.refused?`<p><b>INSUFFICIENT_EVIDENCE</b> · No risk score or interval. Optional checks were skipped.</p>
+    <p>Recheck when the missing data is available. <a href="#gaps">See what would change this</a>.</p>
+    ${d.demo?`<a class="btn ghost" href="/?demo=1">Restore sample pools</a> <a class="btn ghost" href="${tokenURL('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')}">Run a live mint check</a>`:''}`:
+    `<div>${esc(drivers(d))}</div>
+    <div class="facts">
+     <div><span class="over">TailCheck risk</span><b>${esc(d.risk_score)} / 100</b><small>Higher means more risk signals.</small></div>
+     <div><span class="over">Score interval</span><b>${esc(interval(d))}</b><small>Sensitivity to selected gaps. No statistical confidence implied.</small></div>
+     <div><span class="over">Optional checks</span><b>${coverage(d)}</b><small>${esc(d.uncertainty.level)} uncertainty by coverage. <a href="#gaps">Review gaps</a></small></div>
+    </div>
+    <details class="small muted"><summary>How coverage and the interval work</summary>
+     Coverage tracks the top 10 and largest holder shares, mint and freeze permissions, pool age and volume relative to market cap. Even 100% can leave other gaps. The interval starts at this score and tests adverse values for unknown honeypot, top 10 and authority checks only.</details>`}
+  ${d.public_notice?`<p class="note"><strong>CoinGecko public notice · 0 points</strong><br>${esc(String(d.public_notice).replace(/<[^>]*>/g,''))}</p>`:''}
+  ${check?.conflicts?.length?'<p class="warning">Solana RPC disagrees with CoinGecko. <a href="#authority">Review authorities</a>. The score excludes RPC.</p>':''}
+  <div class="tools"><button class="ghost" id="copy">Copy conclusion</button><span role="status" id="copy-status"></span>
+   ${d.refused?'':'<a href="#size-panel">Compare sell size</a><a href="#ledger">Evidence</a>'}
+   <a href="#trace">Agent trace</a><a href="${dataURL}">${d.demo?'Sample JSON':'Recheck JSON'}</a>
+   <a href="#q">Check another</a><a href="#stories">Cases</a></div>
+  <textarea hidden readonly id="fallback" rows="6" aria-label="Conclusion to copy"></textarea>
+  <div class="small muted">${d.demo?'Synthetic replay':'Powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>'} · ${esc(at(d.as_of))}${d.cached?' · cached':''} · ${esc(d.rules_version)}</div>
+ </section>
  <div class="grid"><div>
-  <section class="panel"><h2>Agent trace</h2>
-   <b>Plan</b><ol>${d.report.plan.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
-   <b>Tools called</b><div class="wrap"><table><tr><th>Endpoint</th><th>Status</th><th class="r">ms</th></tr>
-   ${d.tools_called.map(c=>`<tr><td class="mono small">${esc(c.endpoint)}</td><td>${esc(c.status)}</td><td class="r">${esc(c.ms)}</td></tr>`).join('')}</table></div>
-   <b>What would change my mind</b><ol>${d.what_would_change_my_mind.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
-   <b>Gaps / uncertainty</b><ol>${(d.gaps.length?d.gaps:['none']).map(x=>`<li>${esc(x)}</li>`).join('')}</ol></section>
-  <section class="panel"><h2>Solana DEX pools (page 1, deepest first)</h2><div class="wrap"><table>
-   <tr><th>DEX / pair</th><th class="r">Liquidity</th><th class="r">24h vol</th><th class="r">5m</th><th class="r">1h</th><th class="r">24h</th><th>Created</th></tr>
-   ${d.pools.map((p,i)=>`<tr><td>${i?'':'<b>PRIMARY</b> '}${esc(p.dex)} · ${esc(p.name)}<div class="mono small muted">${esc(p.address)}</div></td>
-   <td class="r">${usd(p.reserve_in_usd)}</td><td class="r">${usd(p.volume_usd?.h24)}</td>
-   <td class="r">${pct(p.price_change_percentage?.m5)}</td><td class="r">${pct(p.price_change_percentage?.h1)}</td>
-   <td class="r">${pct(p.price_change_percentage?.h24)}</td><td class="small">${esc(p.pool_created_at)}</td></tr>`).join('')}</table></div></section>
-  <section class="panel"><h2>Evidence ledger — every point, every number's provenance</h2><div class="wrap"><table>
-   <tr><th>Rule</th><th class="r">Observed</th><th>Scale</th><th class="r">Points</th><th>Endpoint / field / fetched</th></tr>
-   ${d.evidence.map(e=>`<tr><td><b>${esc(e.rule)}</b>${e.note?`<div class="small muted">${esc(e.note)}</div>`:''}</td>
-   <td class="r mono">${esc(e.observed)}</td><td class="small">${esc(e.threshold)}</td><td class="r"><b>${esc(e.points)}</b></td>
-   <td class="mono small muted">${esc(e.endpoint)}<br>${esc(e.field)}<br>${esc(e.fetched_at)}</td></tr>`).join('')}</table></div></section>
+  <section id="gaps" class="panel"><h2>What’s still unknown</h2>
+   ${d.gaps.length?list(d.gaps):'<p>No recorded gaps.</p>'}
+   <h3>What would change my mind</h3>${list(d.what_would_change_my_mind)}
+  </section>
+  ${d.refused?'':`<section class="panel" id="pools"><h2>Solana pools · first page by reserve</h2>
+   <p class="muted small">Showing up to 10 pools. A dash means no measurement. ${d.demo?'Synthetic example.':credit}</p>
+   <div class="wrap" tabindex="0"><table>
+   <tr><th>DEX / pair</th><th class="r">Reserve</th><th class="r">24h vol</th><th class="r">5m</th><th class="r">1h</th><th class="r">24h</th><th>Created</th></tr>
+   ${d.pools.map(p=>`<tr><td>${esc(p.dex)} · ${esc(p.name)}<div class="mono muted">${esc(p.address)}</div></td>
+    <td class="r">${usd(p.reserve_in_usd)}</td><td class="r">${usd(p.volume_usd?.h24)}</td>
+    <td class="r">${pct(p.price_change_percentage?.m5)}</td><td class="r">${pct(p.price_change_percentage?.h1)}</td>
+    <td class="r">${pct(p.price_change_percentage?.h24)}</td><td class="small">${esc(at(p.pool_created_at))}</td></tr>`).join('')}</table></div></section>`}
  </div><div>
-  <section class="panel"><h2>Market (CoinGecko onchain)</h2><div class="kpis">
-   ${kpi('Price',usd(v('price_usd')))}${kpi('DEX liquidity',usd(v('total_reserve_in_usd')))}
+ ${d.refused?'':`<section class="panel" id="size-panel">
+  <div class="over">${d.demo?'Synthetic offline example':credit}</div>
+  <h2>Sell size vs. pool reserve</h2>
+  <label for="size" class="muted small">Hypothetical sale in USD</label>
+  <input id="size" type="number" min="0" step="any" inputmode="decimal" value="1000">
+  <output id="ratio" for="size" aria-live="polite"></output>
+ <p>${reserve>0?'Deepest pool on page 1 · '+esc(d.pools[0]?.name)+' · '+usd(reserve):'No positive pool reserve on page 1.'}</p>
+  <div class="muted small">Sale amount ÷ largest reported USD reserve. Reserve is not executable depth. This estimates neither slippage nor proceeds. No order is placed.</div>
+ </section>
+ <section class="panel"><h2>${d.demo?'Synthetic':'CoinGecko'} market snapshot</h2><div class="kpis">
+   ${kpi('Price',usd(v('price_usd')))}${kpi('DEX reserves',usd(v('total_reserve_in_usd')))}
    ${kpi('Market cap',usd(v('market_cap_usd')))}${kpi('FDV',usd(v('fdv_usd')))}
    ${kpi('24h volume',usd(v('volume_h24_usd')))}${kpi('Vol / mcap',v('volume_to_mcap')==null?'—':(v('volume_to_mcap')*100).toFixed(3)+'%')}
-   ${kpi('CoinGecko rank',esc(v('coingecko_market_cap_rank')))}${kpi('GT score',v('gt_score')?.toFixed(1)??'—')}</div></section>
-  <section class="panel"><h2>Holders / Solana authority</h2><table>
-   ${[['Mint authority',v('mint_authority')==='no'?'REVOKED':v('mint_authority')==='yes'?'ACTIVE':'UNVERIFIED'],
-      ['Freeze authority',v('freeze_authority')==='no'?'REVOKED':v('freeze_authority')==='yes'?'ACTIVE':'UNVERIFIED'],
+   ${kpi('CoinGecko rank',esc(v('coingecko_market_cap_rank')))}${kpi('GT score',v('gt_score')?.toFixed(1)??'—')}</div></section>`}
+ <div id="authority">${rpcPanel(check)}</div>
+ ${d.refused?'':`<section class="panel"><h2>Holders &amp; permissions</h2><table>
+   ${[['Mint authority',authority(v('mint_authority'))],['Freeze authority',authority(v('freeze_authority'))],
       ['Honeypot check',v('is_honeypot')??'UNVERIFIED'],['Holders',v('holder_count')?.toLocaleString()],
       ['Top 1',v('top_1_holder_pct')!=null?v('top_1_holder_pct')+'%':null],
       ['Top 10',v('top_10_holder_pct')!=null?v('top_10_holder_pct')+'%':null],
       ['Developer holding',v('developer_holding_pct')!=null?v('developer_holding_pct')+'%':null],
       ['Oldest pool (days)',v('oldest_pool_age_days')],['Pools (page 1)',v('pools_on_page_1')]]
      .map(r=>`<tr><td class="muted">${r[0]}</td><td class="r"><b>${esc(r[1])}</b></td></tr>`).join('')}</table>
-   <div class="small muted">UNVERIFIED is never shown as safe. Holder shares include exchange/pool wallets.</div></section>
-  <section class="panel"><h2>Call this agent</h2><div class="mono small" style="white-space:pre-wrap">curl "${
-    esc(location.origin)}/api/verdict?q=${encodeURIComponent(d.mint)}"</div></section>
- </div></div>`}
-$('#f').onsubmit=e=>{e.preventDefault();run()};
-
+   <div class="small muted">Unknown permissions do not establish safety. Shares can include exchanges and pools.</div></section>`}
+ </div></div>
+ ${d.refused?'':`<section class="panel" id="ledger"><h2>Evidence ledger · ${d.demo?'synthetic':credit}</h2><div class="wrap" tabindex="0"><table>
+ <tr><th>Rule</th><th class="r">Observed</th><th>Scale</th><th class="r">Points</th><th>Endpoint / field / fetched</th></tr>
+ ${d.evidence.map(e=>`<tr><td><b>${esc(label(e.rule))}</b>${e.note?`<div class="small muted">${esc(e.note)}</div>`:''}</td>
+ <td class="r mono">${esc(e.observed)}</td><td class="small">${esc(e.threshold)}</td><td class="r"><b>${esc(e.points)}</b></td>
+ <td class="mono muted">${esc(e.endpoint)}<br>${esc(e.field)}<br>${esc(at(e.fetched_at))}</td></tr>`).join('')}</table></div></section>`}
+ <section class="panel" id="trace"><h2>Agent trace</h2>
+ <ol>${d.report.plan.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
+ ${d.tools_called.length?`<div class="wrap" tabindex="0"><table><tr><th>Endpoint</th><th>Status</th><th class="r">ms</th></tr>
+ ${d.tools_called.map(c=>`<tr><td class="mono">${esc(c.endpoint)}</td><td>${esc(c.status)}</td><td class="r">${esc(c.ms)}</td></tr>`).join('')}</table></div>`:'<p>Offline replay · no tools called.</p>'}
+ <p class="mono muted">Snapshot SHA-256 · ${esc(d.snapshot_sha256)}</p>
+ <a href="#q">Check another token ↑</a></section>`;
+ setupCopy(d);
+ if(!d.refused){
+  const size=$('#size');
+  size.oninput=()=>{$('#ratio').textContent=ratio(size.value,reserve)};
+  size.oninput();
+ }
+}
+function authority(v){
+ return v===false||v==='no'?'REVOKED':v===true||v==='yes'?'ACTIVE':'UNVERIFIED';
+}
+function choose(d,q){
+ $('#out').innerHTML=`<section class="panel"><div class="over">No score · ${credit}</div>
+ <h2>Choose the Solana mint for “${esc(q)}”</h2>
+ <p>Confirm the address before continuing. ${d.truncated?'Only the first eight matches were checked. More may exist.':'A name alone could identify the wrong token.'}</p>
+ <div class="wallet-cards">${d.candidates.map(c=>`<article class="kpi"><b>${esc(c.name)} · ${esc(c.symbol)}</b>
+ <p class="muted">${esc(c.id)} · Rank ${esc(c.market_cap_rank)}</p>
+ <p class="mono">${esc(c.mint)}</p><div class="tools"><a class="btn ghost" href="${tokenURL(c.mint)}">Check this mint</a>${solscan(c.mint)}</div>
+ </article>`).join('')}</div></section>`;
+}
 const walletLabel=h=>[h.name,h.symbol].filter(Boolean).map(esc).join(' · ')||'Unnamed token';
 function walletCard(v){return `<article class="kpi"><b>${walletLabel(v)}</b>
- <div class="mono small muted">${esc(v.mint)}</div>
+ <div class="mono muted">${esc(v.mint)}</div>
  <p>${verdictBadge(v.verdict)}${v.risk_score==null?'':' · Risk '+esc(v.risk_score)+'/100'}</p>
  ${v.summary?`<p>${esc(v.summary)}</p>`:''}
- ${v.gaps.length?`<b>Evidence gaps</b><ul>${v.gaps.map(g=>`<li>${esc(g)}</li>`).join('')}</ul>`:''}</article>`}
-function renderWallet(d){const s=d.holdings_summary;
- $('#wallet-out').innerHTML=`<section class="panel"><h2>Wallet holdings</h2>
- <div class="wallet-address mono">${esc(d.address)}</div>
+ ${v.gaps.length?`<b>Evidence gaps</b>${list(v.gaps)}`:''}
+ ${solscan(v.mint)?`<div class="tools"><a href="${tokenURL(v.mint)}">Investigate mint</a>${solscan(v.mint)}</div>`:''}</article>`}
+function renderWallet(d){
+ const s=d.holdings_summary;
+ $('#out').innerHTML=`<section class="panel result">
+ <h2>Wallet triage</h2><div class="mono">${esc(d.address)} ${solscan(d.address,'account')}</div>
+ <p class="small muted">Powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a> · ${esc(at(d.as_of))}${d.cached?' · cached':''}. Holdings and flags can change.</p>
  ${s.count===0?'<p>CoinGecko returned no holdings for this wallet.</p>':`
- <p><b>${esc(s.count)} holdings</b> · Priced total <b>${s.priced_total_usd==null?'unavailable':usd(s.priced_total_usd)}</b> · ${esc(s.unpriced_count)} unpriced</p>
- ${d.top_holdings.length<s.count?`<p class="small muted">Showing ${d.top_holdings.length} of ${esc(s.count)} holdings.</p>`:''}
- <div class="wrap"><table><thead><tr><th>Token</th><th class="r">Balance</th><th class="r">USD</th><th class="r">Share of priced total</th></tr></thead><tbody>
- ${d.top_holdings.map(h=>`<tr><td><b>${walletLabel(h)}</b><div class="mono small muted">${esc(h.mint)}</div></td>
+ <p><b>${esc(s.count)} ${s.count===1?'holding':'holdings'}</b> · Priced total <b>${s.priced_total_usd==null?'unavailable':usd(s.priced_total_usd)}</b> · ${esc(s.unpriced_count)} unpriced</p>
+ ${d.verdicts.length?`<div class="wallet-cards">${d.verdicts.map(walletCard).join('')}</div>`:'<p class="muted">No priced non-major holdings to check.</p>'}
+ <h3>Largest holdings · showing ${d.top_holdings.length} of ${esc(s.count)}</h3>
+ <div class="wrap" tabindex="0"><table><thead><tr><th>Token</th><th class="r">Balance</th><th class="r">USD</th><th class="r">Share of priced total</th></tr></thead><tbody>
+ ${d.top_holdings.map(h=>`<tr><td><b>${walletLabel(h)}</b><div class="mono muted">${esc(h.mint)}</div></td>
  <td class="r">${h.amount==null?'—':Number(h.amount).toLocaleString('en-US',{maximumSignificantDigits:12})}</td>
  <td class="r">${h.usd_value==null?'Unpriced':usd(h.usd_value)}</td>
  <td class="r">${h.share==null?'—':Number(h.share).toLocaleString('en-US',{style:'percent',maximumFractionDigits:2})}</td></tr>`).join('')}
  </tbody></table></div>
  ${s.unpriced_count?'<p class="small muted">The priced total and its shares exclude unpriced holdings.</p>':''}`}
- <div class="small muted">CoinGecko snapshot fetched ${esc(d.as_of)}${d.cached?' · cached':''}</div></section>
- ${s.count===0?'':`<section class="panel"><h2>TailCheck verdicts</h2>
- ${d.verdicts.length?`<div class="wallet-cards">${d.verdicts.map(walletCard).join('')}</div>`:'<p class="muted">No priced non-major holdings to check.</p>'}</section>`}`}
-async function runWallet(){const address=$('#wallet-address').value.trim(), out=$('#wallet-out');
- const go=$('#wallet-go'), example=$('#wallet-example');
- if(go.disabled)return;
- if(!address){out.textContent='Enter a Solana wallet address.';return}
- go.disabled=example.disabled=true;
- out.innerHTML='<section class="panel muted">Reading wallet balances and checking token evidence…</section>';
- try{const r=await fetch('/api/wallet?address='+encodeURIComponent(address));const d=await r.json();
-  if(!r.ok)throw new Error([d.error||`HTTP ${r.status}`,d.detail].filter(Boolean).join(' · '));
-  renderWallet(d);
- }catch(e){out.innerHTML=`<section class="panel"><h2>Wallet lookup failed</h2><div class="down">${esc(e.message)}</div></section>`}
- finally{go.disabled=example.disabled=false}}
-$('#wallet-form').onsubmit=e=>{e.preventDefault();runWallet()};
-$('#wallet-example').onclick=()=>{$('#wallet-address').value=$('#wallet-example').dataset.address;runWallet()};
-
+ <a href="#wallet">Check another wallet</a> · <a href="#stories">Cases</a></section>`;
+}
+let busy=false,activeQuery=location.search;
+window.addEventListener('popstate',()=>{
+ if(location.search!==activeQuery)location.reload();
+});
+async function load(kind,value,mode='',anchor=''){
+ if(busy)return;
+ const wallet=kind==='wallet',demo=kind==='demo';
+ if(!demo&&!value){$(wallet?'#wallet-address':'#q').focus();return}
+ const query=wallet?'address='+key(value):'q='+key(value)+(mode==='ticker'?'&mode=ticker':'');
+ const variant=demo&&value==='refusal';
+ const request=demo?'/api/demo'+(variant?'?case=refusal':''):wallet?'/api/wallet?'+query:'/api/verdict?'+query;
+ const url=demo?'/?demo=1'+(variant?'&case=refusal':''):wallet?'/?wallet='+key(value):'/?'+query+'&auto=1';
+ const target=['#ledger','#trace','#pools','#authority','#size-panel','#gaps','#verdict','#stories','#wallet','#api'].includes(anchor)?anchor:'';
+ history.replaceState(null,'',url+target);
+ activeQuery=location.search;
+ busy=true;
+ document.body.classList.add('active');
+ document.body.classList.add('pending');
+ const controls=document.querySelectorAll('form input,form button,form select');
+ controls.forEach(el=>el.disabled=true);
+ const out=$('#out'),controller=new AbortController(),start=Date.now();
+ let timedOut=false;
+ const phase=demo?'Running the synthetic replay':wallet?'Reading balances and checking holdings':'Resolving the mint and checking CoinGecko evidence';
+ out.innerHTML=`<section class="panel"><h2 role="status">${phase}…</h2>
+  <progress aria-label="Checking evidence"></progress><div class="row"><span id="elapsed">Waiting for a response…</span>
+  <button id="cancel" class="ghost">Cancel</button></div></section>`;
+ $('#cancel').onclick=()=>controller.abort();
+ $('#cancel').focus({preventScroll:true});
+ out.scrollIntoView({block:'nearest'});
+ const elapsed=$('#elapsed'),timer=setInterval(()=>{
+  const seconds=Math.floor((Date.now()-start)/1000);
+  elapsed.textContent=seconds+'s elapsed · '+(seconds<8?'Waiting for a response…':'Still waiting. You can cancel.');
+ },1000);
+ const timeout=setTimeout(()=>{timedOut=true;controller.abort()},45000);
+ try{
+  const r=await fetch(request,{signal:controller.signal}),d=await r.json();
+  if(!wallet&&!demo&&r.status===409){choose(d,value)}
+  else{
+   if(!r.ok)throw new Error(({404:'No matching Solana record was found. Check the address or try another mint.',
+    429:'Too many requests. Wait a few minutes before retrying.',
+    502:'CoinGecko could not return usable evidence. Try again later.',
+    503:'Live data is unavailable on this server.'})[r.status]||d.error||'Request failed.');
+   if(Boolean(d.demo)!==demo||wallet&&d.address!==value||demo&&d.demo_case!==(variant?'refusal':'sample'))
+    throw new Error('The response did not match this request.');
+   if(wallet)renderWallet(d);else render(d);
+  }
+ }catch(e){
+  const message=controller.signal.aborted?(timedOut?'The request took longer than 45 seconds. Please try again.':'Request cancelled.'):e.message;
+  out.innerHTML=`<section class="panel"><h2>${demo?'Replay unavailable':'Lookup incomplete · no verdict'}</h2>
+  <p>${esc(message)}</p><a href="${wallet?'#wallet':'#q'}">Try again</a> · <a href="/?demo=1">Open synthetic example</a></section>`;
+ }finally{
+  clearInterval(timer);clearTimeout(timeout);
+  controls.forEach(el=>el.disabled=false);busy=false;
+  document.body.classList.remove('pending');
+  const focus=(target&&$(target))||out;
+  if(focus.id==='api')focus.open=true;
+  focus.tabIndex=-1;focus.focus({preventScroll:true});
+  if(focus===out&&window.innerWidth>800)window.scrollTo(0,0);
+  else focus.scrollIntoView({block:'start'});
+ }
+}
+$('#f').onsubmit=e=>{e.preventDefault();load('token',$('#q').value.trim(),$('#mode').value)};
+$('#wallet-form').onsubmit=e=>{e.preventDefault();load('wallet',$('#wallet-address').value.trim())};
+document.addEventListener('click',event=>{
+ if(busy&&event.target.closest('a[href^="/?"]'))event.preventDefault();
+});
 const p=new URLSearchParams(location.search);
-if(p.get('fixture')==='1'){
- $('#markets').textContent='Live market loading is disabled in synthetic replay.';
- fetch('/api/demo').then(async r=>{
-  if(!r.ok)throw new Error('Offline example unavailable');
-  render(await r.json());
-  $('#out').insertAdjacentHTML('afterbegin','<section class="panel"><b>SYNTHETIC OFFLINE EXAMPLE</b> · not market data.</section>');
- }).catch(e=>{$('#out').textContent=e.message});
-}else fetch('/api/markets').then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
+const offline=p.get('demo')==='1'||p.get('fixture')==='1';
+if(offline){
+ $('#market-panel').hidden=true;
+ load('demo',p.get('case'),'',location.hash);
+}else if(p.get('wallet')){
+ $('#wallet-address').value=p.get('wallet');load('wallet',p.get('wallet'),'',location.hash);
+}else if(p.get('q')){
+ $('#q').value=p.get('q');$('#mode').value=p.get('mode')==='ticker'?'ticker':'';
+ if(p.get('auto')==='1')load('token',p.get('q'),$('#mode').value,location.hash);
+}
+function openApi(){if(location.hash==='#api')$('#api').open=true}
+window.addEventListener('hashchange',openApi);openApi();
+let marketsLoaded=false;
+$('#market-panel').ontoggle=async()=>{
+ if(!$('#market-panel').open||marketsLoaded||offline)return;
+ marketsLoaded=true;
+ $('#markets').textContent='Loading CoinGecko markets…';
+ try{
+ const r=await fetch('/api/markets'),d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
  $('#markets').innerHTML=`<div class="wrap"><table><tr><th>#</th><th>Coin</th><th class="r">Price</th><th class="r">24h</th><th class="r">Market cap</th></tr>
  ${d.coins.map(c=>`<tr><td>${esc(c.market_cap_rank)}</td><td><b>${esc(c.name)}</b> <span class="muted">${esc(String(c.symbol??'').toUpperCase())}</span></td>
  <td class="r">${usd(c.current_price)}</td><td class="r">${pct(c.price_change_percentage_24h)}</td><td class="r">${usd(c.market_cap)}</td></tr>`).join('')}</table></div>
- <div class="small muted">fetched ${esc(d.fetched_at)} · /coins/markets?category=solana-ecosystem · Data by CoinGecko API</div>`})
- .catch(e=>{$('#markets').innerHTML=`<span class="down">Live market panel failed: ${esc(e.message)}</span>`});
-if(p.get('fixture')!=='1'&&p.get('q')){$('#q').value=p.get('q');if(p.get('auto')==='1')run()}
-</script></body></html>
+ <div class="small muted">fetched ${esc(d.fetched_at)} · /coins/markets?category=solana-ecosystem · ${credit}</div>`;
+ }catch(e){
+  marketsLoaded=false;
+  $('#markets').textContent='Market panel unavailable. Close and reopen to retry.';
+ }
+};
+</script>
+</body>
+</html>
