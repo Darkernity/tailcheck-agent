@@ -1,0 +1,22 @@
+[Unit]
+Description=TailCheck public mint patrol (one UTC window)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=longtail
+Group=longtail
+WorkingDirectory=/home/longtail/longtail-solana-verdict
+EnvironmentFile=/etc/tailcheck/patrol.env
+Environment=TAILCHECK_DB=/var/lib/tailcheck/tailcheck.sqlite3
+ExecStart=/usr/bin/python3 -B /home/longtail/longtail-solana-verdict/patrol.py
+StateDirectory=tailcheck
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=15min
+Restart=no
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only

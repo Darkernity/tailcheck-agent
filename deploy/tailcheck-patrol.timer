@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the TailCheck shared watchlist every half hour
+
+[Timer]
+OnCalendar=*-*-* *:00,30:00 UTC
+AccuracySec=30s
+Persistent=true
+Unit=tailcheck-patrol.service
+
+[Install]
+WantedBy=timers.target
