@@ -4,152 +4,444 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>TailCheck Agent · Solana mint due diligence</title>
+<title>TailCheck Agent · Solana token risk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%2353f0bb' d='M1 12l15 8L35 3v10L16 31 1 22z'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:dark;--bg:#0b1015;--surface:#121a22;--edge:#293644;--quiet:#a3b3c5;--text:#eff5f9;--mint:#6ce4b7;--gold:#ffd078;--red:#ff8c93}
+:root{color-scheme:dark;--bg:#090d11;--base:#0f151b;--raised:#151d25;--line:#26313b;--dim:#9cacba;--pale:#ced8e0;--ink:#f1f6fa;--mint:#63f4c0;--amber:#ffbf60;--sky:#7ebaff;--lilac:#c5a4ff;--red:#ff8b8f;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--ui:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-main{width:min(1152px,100%);padding:0 24px 28px;margin:auto;overflow-wrap:anywhere}
-header,.row,.tools,.examples,nav,form,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header,.row{justify-content:space-between}
-header{padding:20px 0;border-bottom:1px solid var(--edge);margin-bottom:24px}
-a{color:#94ccff;text-underline-offset:4px}
-.brand{color:var(--text);text-decoration:none;font-size:21px;letter-spacing:-.6px;font-weight:740;gap:9px}
-.brand svg,.up,.accent{color:var(--mint)}
-nav,.small,footer{font-size:13px}nav{gap:18px}
-.mono,.over,.pill,code,th{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.muted,footer,th,.over{color:var(--quiet)}
-.mono{font-size:13px}
-.over,th{font-size:12px;text-transform:uppercase;letter-spacing:.07em;font-weight:600}
-#intro{margin:42px 0 24px;max-width:760px}
-h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(31px,5vw,54px);letter-spacing:-.045em;line-height:1.12}
-h2{font-size:18px;letter-spacing:-.02em}h3{font-size:15px}
-#intro p{color:#bdccd9;font-size:17px}
-.panel{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:20px;margin-bottom:16px;min-width:0}
-label{display:block;font-weight:600;margin-bottom:8px}
-button,input,select,.btn{font:inherit;border-radius:7px;min-width:0;padding:10px 14px;min-height:44px}
-input,select{color:inherit;background:var(--bg);border:1px solid #435469}
-input{flex:1;font-family:ui-monospace,Menlo,monospace}
-button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:1px solid transparent;color:#07251d;font-weight:680;background:var(--mint);text-decoration:none}
-button:hover,.btn:hover{filter:brightness(1.14)}button:disabled,select:disabled,input:disabled{cursor:wait;opacity:.65}
-.ghost{color:var(--text);border:1px solid #415367;background:#1a2834;font-size:14px}
-.examples{margin-top:12px;font-size:14px;gap:8px 15px}
-.examples a,.tools a,nav a{text-decoration:none}a:hover{text-decoration:underline}
-:focus-visible{outline:3px solid #94ccff;outline-offset:4px}
+[hidden],#out:empty{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--ui);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+a,button,input,select,summary{touch-action:manipulation}
+a{color:var(--mint);text-underline-offset:4px;text-decoration:none}
+a:hover{text-decoration:underline}
+button,input,select,textarea{background:transparent;color:inherit;font:inherit;border:0;min-width:0;max-width:100%}
+button,summary,select{cursor:pointer}
+button:disabled,input:disabled,select:disabled{cursor:wait;opacity:.6}
+:is(a,button,input,select,summary,textarea,[tabindex="0"]):focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 [tabindex="-1"]:focus{outline:none}
-section,[id]{scroll-margin-top:18px}
-#stories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 24px}
-.story{display:block;color:var(--text);text-decoration:none;border:1px solid var(--edge);border-radius:10px;padding:15px 18px}
-.story:hover{border-color:var(--mint);text-decoration:none;background:var(--surface)}
-.story b,.story span{display:block}.story b{margin:6px 0;font-size:16px}
-.story b::after{content:' →';color:var(--mint)}
-.story .muted{font-size:14px}
+[id]{scroll-margin-top:20px}
+h1,h2,h3,p,ol,ul,figure{margin:0}
+h2{font-size:20px;line-height:1.25;letter-spacing:-.035em}
+h3{font-size:16px;line-height:1.35;letter-spacing:-.015em}
+p+p,details p,ul,ol{margin-top:10px}
+ol,ul{padding-left:21px}
+li+li{margin-top:6px}
+svg{flex:none;display:block}
+.icon{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.small,footer{font-size:13px}
+.muted,footer,th{color:var(--dim)}
+.mono,code,.over,th,.pill,.score-cap{font:13px/1.5 var(--mono)}
+.over,th,.score-cap{font-size:11px;text-transform:uppercase;letter-spacing:.095em;font-weight:bold}
+.over{color:var(--dim)}
+.up,.green{color:var(--mint)}.down{color:var(--red)}.gold{color:var(--amber)}
+.frame{width:min(1176px,calc(100% - 96px));margin:auto}
+.flex,.row,.tools,.brand,nav,.btn,.ghost,.badge,.chip,summary,.inline,.mark{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.inline,.btn,.chip,.ghost,.badge{display:inline-flex;gap:7px}
+.row{justify-content:space-between}
+.flex>*,.row>*,.layout>*,.tools>*{min-width:0}
+.btn,.ghost,.text{font-weight:600;font-size:14px;line-height:1.25;justify-content:center;min-height:42px;border-radius:8px;text-decoration:none;padding:10px 15px;transition:background .15s,border-color .15s}
+.btn{background:var(--mint);color:#04291d;border:1px solid var(--mint)}
+.ghost{background:var(--raised);border:1px solid #34414d;color:var(--ink)}
+.text{display:inline-flex;align-items:center;gap:7px;color:var(--pale);padding:7px}
+.ghost:hover,.chip:hover,.text:hover{background:#1c2c32;border-color:#50796a;color:var(--mint);text-decoration:none}
+.btn:hover{background:#9bffda;text-decoration:none}
+.btn .icon,.ghost .icon{width:16px;height:16px}
+header{border-bottom:1px solid #202830}
+header .frame{min-height:76px;gap:40px}
+.brand{font-size:24px;letter-spacing:-1.1px;font-weight:750;gap:8px;color:var(--ink);flex-wrap:nowrap}
+.brand:hover,.case:hover{text-decoration:none}
+.brand .over{font-size:10px;color:var(--mint);letter-spacing:.07em;padding:2px 5px;background:#102822;border:1px solid #214639;border-radius:4px}
+nav{gap:26px}
+header nav{align-self:stretch;gap:28px}
+header nav a{display:flex;align-items:center;gap:8px;color:#aebbc7;position:relative;font-size:14px;font-weight:500;align-self:stretch}
+header nav a:hover,header nav .current{color:var(--ink);text-decoration:none}
+header nav .current:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:2px;background:var(--mint)}
+header nav .icon{width:16px}
+.network{margin-left:auto;gap:8px;color:var(--pale);font-size:13px}
+.network .muted{border-left:1px solid #36414b;padding-left:15px;margin-left:8px}
+#intro{padding:74px 0 0;position:relative;isolation:isolate}
+#intro .over{color:var(--mint);font-size:12px;letter-spacing:.13em}
+h1{font-size:clamp(54px,5.3vw,78px);letter-spacing:-.063em;line-height:1.01;margin:20px 0}
+#intro p{color:#b4c1ce;font-size:18px;line-height:1.55;max-width:550px}
+#art{position:absolute;width:49%;right:-3%;top:6px;z-index:-1}
+#art svg{width:100%;height:auto}
+#art:before{content:"";position:absolute;inset:7% 1% 6%;background:radial-gradient(#254839 1px,transparent 1px) 0 0/17px 17px;mask-image:radial-gradient(ellipse,black 32%,transparent 73%);z-index:-1}
+#search{position:relative;margin:30px 0 58px;width:67%;max-width:805px}
+.search{display:flex;align-items:center;gap:14px;background:#121a20;padding:8px 8px 8px 20px;border:1px solid #475d60;box-shadow:0 4px 20px #0003,0 0 0 4px #6dffd006;border-radius:14px}
+.search:focus-within,.entry:focus-within{border-color:var(--mint);box-shadow:0 0 0 4px #6dffd010}
+.field{flex:1;display:flex;gap:12px;align-items:center;min-width:0}
+.field .icon{width:21px;height:21px;color:#95a9b6}
+input{flex:1;width:100%;font-size:16px;padding:10px 0;font-family:var(--mono)}
+::placeholder{color:#91a1ae;opacity:1;font-family:var(--ui)}
+.search select{border-left:1px solid #33414d;font-size:14px;padding:8px 25px 8px 15px;color:var(--pale);appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' stroke='%23aebbc7' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right center}
+option{background:var(--raised)}
+#go{min-height:50px;padding:12px 21px;gap:14px;font-size:15px}
+.examples{margin-top:17px;color:var(--dim);font-size:13px;gap:8px}
+.chip{font:bold 12px var(--mono);color:#d5e0e6;padding:7px 11px;background:#11181e;border:1px solid var(--line);border-radius:6px;min-height:31px}
+.chip:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dot)}
+.examples span{margin-right:3px}
+#jump{display:none}
 body.active #intro{display:none}
-#out:empty{display:none}
-body.pending .story,body.pending #examples a[href^="/?"]{opacity:.6;pointer-events:none}
-#out:not(:empty)~#stories .muted{display:none}
-#out:not(:empty)~#stories .story{padding:10px 15px}
-#out:not(:empty)~#stories b{font-size:14px}
-.grid,.kpis,.wallet-cards,.facts{display:grid;gap:14px;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
-.grid>div,.facts>div{min-width:0}
-.kpis{grid-template-columns:1fr 1fr;gap:8px}
-.kpi{background:var(--bg);padding:12px;border-radius:7px;min-width:0}
-.kpi b{font-size:16px}
-.wallet-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr))}
-.wallet-cards p{margin:10px 0}
-.result{border-top:3px solid var(--tone,var(--mint))}
-.result h2{font-size:clamp(22px,3vw,31px);margin:0}
-.result .mono{color:var(--quiet)}
-.result .lead{font-size:18px;line-height:1.4;margin:14px 0 8px;font-weight:580}
-.facts{grid-template-columns:1fr 1.2fr 1.6fr;gap:20px;margin:20px 0 15px}
-.facts b{display:block;font-size:25px;letter-spacing:-.03em;margin:2px 0}
-.facts small{display:block;color:var(--quiet);font-size:13px}
-.result .note,#out .warning{border-left:3px solid var(--gold);background:#2a2520;color:#ffe4ad;padding:10px 14px;margin:12px 0}
-.pill{display:inline-block;padding:5px 10px;border-radius:5px;font-weight:700;font-size:13px;background:#24303c}
-.LOWER_RISK{color:var(--mint);background:#12352d}.CAUTION,.INSUFFICIENT_EVIDENCE{color:var(--gold);background:#3b2d13}
-.HIGH_RISK,.SEVERE_RISK{color:var(--red);background:#402129}.down{color:var(--red)}
-.tools{font-size:14px;margin:15px 0 4px;border-top:1px solid var(--edge);padding-top:13px;gap:10px 18px}
-#fallback{width:100%;margin-top:12px;font:inherit}
-#size{width:100%;margin-bottom:10px}#ratio{font-size:22px;font-weight:650;color:var(--mint);display:block}
+.active #search{max-width:none;width:100%;margin:24px 0 22px}
+.active .search{box-shadow:none;padding-block:6px;border-color:#34424f;border-radius:11px}
+.active #go{min-height:42px}
+.active .examples{display:none}
+.active .field input{font-size:14px}
+#stories{margin:18px 0 28px}
+.sectionhead{margin-bottom:16px}
+.sectionhead .over{font-size:12px;color:var(--pale);display:inline-flex;align-items:center;gap:9px}
+.sectionhead .over:before{content:"";display:inline-block;width:15px;height:2px;background:var(--mint)}
+.cases,.wallet-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.case,.panel,.kpi{background:var(--base);border:1px solid var(--line);border-radius:14px;padding:23px;min-width:0}
+.case{position:relative;color:var(--ink);background:linear-gradient(120deg,color-mix(in srgb,var(--c) 4%,var(--base)),var(--base) 75%);transition:border-color .16s}
+.case:hover{border-color:var(--c)}
+.case .over{color:var(--c);font-size:10.5px}
+.case .mark{color:var(--c);height:33px;width:33px;border:1px solid color-mix(in srgb,var(--c) 22%,transparent);border-radius:9px;justify-content:center;background:color-mix(in srgb,var(--c) 8%,transparent)}
+.case .arrow{margin-left:auto;color:#adbac6}
+.case b{display:block;font-size:19px;letter-spacing:-.025em;margin:17px 0 6px}
+.case p{font-size:14px;color:#a8b7c4;line-height:1.5}
+.panel{margin:0 0 16px}
+.panel>h2+p,.panel>.row+p,.panel>h3+p{margin-top:8px}
+#wallet{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:28px}
+#wallet h2 .icon{color:var(--mint)}
+.entry{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid #364451;padding:5px 5px 5px 14px;border-radius:10px}
+.entry input{font-size:14px}
+.fold{padding:0 22px}
+summary{list-style:none;min-height:54px;font-weight:600;color:var(--pale)}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";margin-left:auto;border:solid var(--dim);border-width:0 1.5px 1.5px 0;width:6px;height:6px;transform:rotate(45deg);margin-right:4px}
+details[open]>summary:after{transform:rotate(225deg)}
+summary:hover{color:var(--mint)}
+.fold[open]{padding-bottom:20px}
+.fold[open]>summary{margin-bottom:10px;border-bottom:1px solid var(--line)}
+#api code,.code{display:block;white-space:pre-wrap;background:#090e12;padding:14px;border-radius:8px;color:#c4e3d9;margin:12px 0}
+#api nav,.tools{font-size:14px;gap:12px 18px;margin-top:14px}
+footer{margin-top:28px;border-top:1px solid var(--line);padding:20px 0 36px;line-height:1.7}
+footer a{color:var(--pale);text-decoration:underline}
+.layout{display:grid;align-items:start;grid-template-columns:minmax(0,1.86fr) minmax(312px,1fr);gap:0 20px}
+.primary{grid-row:span 2}
+.profile{padding-bottom:18px;border-bottom:1px solid var(--line)}
+.token-name{font-size:24px;letter-spacing:-.04em;line-height:1.1}
+.token-name small{font-size:15px;letter-spacing:0;color:var(--dim);font-weight:500}
+.ident{width:44px;height:44px;margin-right:4px}
+.address{gap:5px;font-size:12px;color:#b1c0cb;margin-top:2px}
+.iconbtn{display:inline-grid;place-items:center;min-width:28px;min-height:28px;padding:0;border-radius:5px;color:var(--dim)}
+.iconbtn:hover{background:var(--raised);color:var(--mint)}
+.iconbtn .icon{width:15px;height:15px}
+.profile .stamp{text-align:right;font-size:12px}
+.risk{display:grid;grid-template-columns:minmax(200px,40%) 1fr;align-items:center;padding:21px 0 18px;gap:22px}
+.dial{max-width:248px;position:relative;margin:0 auto;width:100%;color:var(--tone)}
+.dial svg{width:100%}
+.digits{position:absolute;top:40%;width:100%;text-align:center;line-height:1}
+.digits b{font-size:56px;letter-spacing:-.06em;color:var(--ink)}
+.digits small{font:17px var(--mono);color:var(--dim)}
+.score-cap{display:block;margin-top:8px;color:var(--dim)}
+.verdict{display:flex;gap:10px;align-items:center;color:var(--tone);font-weight:700;font-size:clamp(23px,2.25vw,34px);line-height:1.1;letter-spacing:-.045em}
+.verdict .icon{width:28px;height:28px}
+.notice-jump{display:none}.reason{color:var(--pale);margin:9px 0;font-size:15px}
+.sensitivity{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:38px;padding:6px 10px;border:1px solid #34404c;background:var(--raised);border-radius:7px;font-size:13px;color:var(--pale)}
+.sensitivity:hover{border-color:var(--mint)}
+.sensitivity b{font:600 14px var(--mono);color:var(--tone);margin-right:5px}
+.sensitivity .icon{width:14px;height:14px}
+.stop #ledger{padding-top:0;border:0}#ledger{padding-top:21px;border-top:1px solid var(--line)}
+#ledger h2{font-size:19px}
+#ledger .over{letter-spacing:.04em;font-weight:400}
+.rail{display:flex;gap:4px;margin:10px 0 8px}
+.rail button{flex:var(--n);padding:0;height:22px;color:var(--c);position:relative}
+.rail button:before{display:block;content:"";height:7px;background:currentColor;border-radius:2px}
+.rail button[aria-pressed=true]:before,.rail button:hover:before{height:12px}
+.rail.picked button:not([aria-pressed=true]){opacity:.25}
+.evidence{border-block-start:1px solid var(--line)}
+.evidence button{display:flex;width:100%;align-items:center;gap:12px;padding:14px 3px;text-align:left;font-size:14px;color:var(--ink);min-height:52px}
+.evidence button:hover,.evidence button[aria-expanded=true]{background:#ffffff06}
+.dot{width:9px;height:9px;border-radius:2px;background:var(--c);flex:none}
+.evidence .obs{margin-left:auto;flex-shrink:0;max-width:36%;color:var(--dim);font-size:13px;text-align:right}
+.points{font:bold 13px var(--mono);color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);border-radius:5px;min-width:42px;text-align:center;padding:4px 8px}
+.evidence button .icon{width:16px;color:var(--dim)}
+.evidence button[aria-expanded=true] .icon{transform:rotate(180deg)}
+.e-detail{padding:14px 16px;border-left:2px solid var(--c);background:#0c1116;margin:0 0 10px;color:var(--pale);font-size:14px}
+.e-detail strong{color:var(--c)}
+.e-detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 15px;margin:10px 0 0;font-size:12px}
+dt{color:var(--dim)}dd{margin:0}
+.subfold{border-top:1px solid var(--line);font-size:14px}
+.subfold summary{min-height:47px;gap:7px}
+.subfold summary .icon{width:17px}
+#gaps[open]{padding-bottom:12px}
+.range{background:#1f2b36;height:10px;border-radius:3px;display:flex;overflow:hidden;margin:6px 0}
+.range i{background:var(--tone)}
+.range span{background:repeating-linear-gradient(120deg,#f7fbff90 0 3px,#afc2cf44 3px 6px)}
+.warn,.demo-tag,.flag{background:#251f17;color:#efc58b;border:1px solid #503d25;border-radius:10px;padding:14px;font-size:14px}
+.flag{margin:15px 0;background:linear-gradient(115deg,#272116,#201c17);color:#ecd9bf}
+.flag h3,.flag a{color:var(--amber);font-size:14px}
+.flag a,.warn a{display:inline-flex;margin-top:8px;text-decoration:underline}
+.flag p{margin:8px 0 2px}
+.demo-tag{color:#dfcaff;background:#211c2b;border-color:#453457;margin-bottom:16px}
+.demo-tag b{color:var(--lilac)}
+.actiongroup{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
+.actiongroup :is(button,a){padding:11px 6px;font-size:13px}
+.next nav{gap:10px 18px;margin-top:14px;font-size:13px}
+.next nav a{color:var(--pale);min-height:32px}
+.next .over{color:var(--mint)}
+.list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);margin:12px 0 0;font-size:14px}
+.list>*{padding:9px 0;border-bottom:1px solid #222c35}
+.list dd{max-width:185px;text-align:right;font-family:var(--mono);font-size:13px;font-weight:bold}
+.list dd:last-child,.list dt:nth-last-child(2){border:0}
+.pairgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#size{width:100%;background:#0b1015;border:1px solid #3a4955;border-radius:8px;padding:10px 14px;margin:6px 0}
+#size-panel label,#ratio{display:block;margin-top:12px}
+#ratio{font-size:23px;font-weight:600;color:var(--mint);margin-bottom:6px}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:9px;border-bottom:1px solid var(--edge);text-align:left;vertical-align:top}
-.r{text-align:right}.wrap{max-width:100%;overflow-x:auto;overflow-wrap:normal}
-.wrap td.mono{overflow-wrap:anywhere;min-width:100px}.wrap .mono{overflow-wrap:anywhere;max-width:380px}
-#ledger table{min-width:620px}#pools table{min-width:615px}
-ol,ul{margin:6px 0 12px;padding-left:22px}
-li+li{margin-top:4px}
-summary{cursor:pointer;font-weight:650}details[open]>summary{margin-bottom:12px}
-footer{padding:12px 0}
-progress{accent-color:var(--mint);width:100%;height:8px}
-@media(max-width:800px){
- main{padding:0 15px 20px}header{margin-bottom:15px;padding:14px 0}#intro{margin:20px 0 16px}
- .grid,#stories{grid-template-columns:1fr;gap:0}
- .story{padding:12px 15px;margin-bottom:9px}.story b{margin:2px 0}
- .panel{padding:15px}form{gap:9px}form input{flex-basis:100%;order:-1}
- form button,form select{flex:1;font-size:14px;padding-inline:8px}
- .facts{grid-template-columns:1fr 1fr;gap:12px}.facts div:last-child{grid-column:1/-1}
- .facts b{font-size:21px}nav{gap:12px}.result .lead{font-size:16px}
- .tools{gap:12px}.tools a{padding:6px 0}.examples{gap:8px 14px}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.r{text-align:right}
+.wrap{width:100%;overflow-x:auto;margin:12px 0}
+.wrap td.mono{min-width:100px}.wrap .mono{max-width:380px}
+#pools table{min-width:735px}
+#pools td:first-child{width:30%}
+#trace p{margin-top:14px}
+.kpi{background:#121a21;padding:16px;margin-top:12px}
+.pill,.badge{display:inline-flex;border-radius:6px;padding:4px 7px;color:var(--amber);background:#2e251a;font-size:12px}
+.LOWER_RISK{color:var(--mint);background:#103328}.SEVERE_RISK,.HIGH_RISK{color:var(--red);background:#3e2227}
+.stop>h2,.choices h2{font-size:clamp(26px,3.5vw,38px);letter-spacing:-.045em;margin:18px 0 8px}
+.stop>h2{color:var(--amber);margin-bottom:10px}
+.gate,.match{padding:18px 0;display:flex;align-items:center;gap:14px;border-top:1px solid var(--line)}
+.gate:last-child,.match:last-child{padding-bottom:0}
+.gate .mark,.match .mark{width:36px;height:36px;flex:none;border-radius:50%;background:var(--raised);justify-content:center}
+.match{justify-content:space-between;flex-wrap:wrap}
+.match h3{font-size:18px}
+.match .mono{font-size:14px}
+.choices{padding:32px}
+.match .tools{margin:0}
+.match .flex>div{min-width:0}
+.choices .matches{margin-top:26px}
+#feedback{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);border-radius:9px;padding:12px 20px;background:#dffcf3;color:#05251a;box-shadow:0 3px 25px #0009;z-index:5}
+#feedback:empty{display:none}
+dialog{width:min(520px,90%);background:var(--base);color:var(--ink);padding:24px;border:1px solid var(--line);border-radius:14px}
+dialog::backdrop{background:#0009}
+textarea{background:var(--bg);width:100%;padding:12px;margin:12px 0;font-size:14px}
+progress{accent-color:var(--mint);width:100%;height:8px;display:block;margin:18px 0}
+.skeleton{background:linear-gradient(90deg,#1b252d 20%,#26343e 50%,#1b252d 80%) 0 0/250% 100%;height:28px;margin-top:14px;border-radius:6px;animation:pulse 1.6s linear infinite}
+@keyframes pulse{to{background-position:-250% 0}}
+@media(max-width:1050px){
+.frame{width:calc(100% - 56px)}header .frame{gap:24px}header nav{gap:17px}
+.network .muted{display:none}#search{width:77%}#art{width:46%;top:38px}
+.layout{gap:0 14px;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}
+.panel,.case{padding:18px}.fold{padding-block:0}
+.risk{gap:8px;grid-template-columns:40% 1fr}.digits b{font-size:42px}
+.profile .stamp{display:none}
 }
+@media(max-width:860px){
+header .frame{gap:18px}header nav{margin-left:auto}
+.network{display:none}#search{width:100%}#intro p{width:60%}
+#art{width:43%;top:48px}
+.notice-jump{display:inline-block;margin-left:4px;color:var(--amber)}.layout{display:flex;flex-direction:column}.primary,.layout aside{display:contents}.layout .panel{width:100%}#size-panel{order:3}.next{order:0}#wallet,.wallet-cards{grid-template-columns:1fr;gap:14px}
+.primary{margin-bottom:14px}.digits b{font-size:54px}
+.profile .stamp{display:block}
+}
+@media(max-width:710px){
+.frame{width:calc(100% - 32px)}
+header .frame{min-height:60px;gap:10px;justify-content:space-between}
+.brand{font-size:20px;gap:6px}.brand svg{width:28px}
+header nav{gap:14px;font-size:13px}header nav a{font-size:13px}
+header nav .icon,header .current,header .brand .over{display:none}
+#intro{padding:36px 0 0}#intro .over{font-size:10px}
+#intro p{font-size:15px;width:100%;max-width:none}
+h1{font-size:clamp(34px,8.9vw,54px);margin:17px 0}
+#art{top:2px;right:-3.5%;width:43%}
+#search{margin:20px 0 34px}
+.search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px}
+.search .field{grid-column:1/-1;border-bottom:1px solid var(--line);padding:0 5px;gap:9px}
+.field input{font-size:15px;min-height:44px}.field .icon{width:17px}
+.search select{border:0;padding:11px 16px 11px 7px;font-size:13px;width:100%}
+#go{font-size:14px;min-height:42px;gap:9px;padding:10px 15px}
+.examples{gap:6px;font-size:12px}.chip{padding:7px 8px;font-size:11px;gap:5px;min-height:36px}
+.active #search{margin:12px 0}
+.active .search{padding:6px 8px;gap:5px}
+.cases,.pairgrid{grid-template-columns:1fr;gap:10px}.pairgrid{gap:0}
+.panel,.case,.choices{padding:16px;border-radius:12px;margin-bottom:12px}
+.case{margin:0}.case b{margin:11px 0 4px}
+.fold{padding-block:0}
+#wallet .entry{display:grid;grid-template-columns:1fr;padding:8px}
+.profile{padding-bottom:12px}
+.profile .stamp{display:none}
+.risk{grid-template-columns:39% minmax(0,1fr);gap:12px;padding:19px 0}
+.verdict{font-size:22px;gap:6px}.verdict .icon{width:20px;height:20px}
+.reason{font-size:13px;line-height:1.4}
+.digits b{font-size:clamp(30px,8.5vw,46px)}
+.digits small{font-size:12px}.digits{top:33%}
+.score-cap{font-size:9px;letter-spacing:0;margin-top:5px}
+.sensitivity{padding:6px;font-size:12px;gap:2px;min-height:36px}
+.sensitivity b{font-size:12px;margin:0}
+#ledger{padding-top:16px}#ledger h2{font-size:17px}
+#ledger .over{font-size:10px;letter-spacing:0}
+.evidence button{gap:8px;font-size:13px;padding:12px 0}
+.evidence .obs{font-size:11px}.profile .stamp{display:block;font-size:11px;text-align:left}.profile .stamp br{display:none}.profile .stamp .mono{font-size:11px;margin-right:8px}.stop #ledger{padding-top:0;border-top:0}
+.points{font-size:12px;min-width:32px;padding:3px 5px}
+.e-detail{padding:10px}.e-detail dl{grid-template-columns:1fr;gap:2px}.e-detail dd{margin-bottom:6px}
+.match .mono{font-size:13px}.match .tools{width:100%}
+.match .tools .btn{flex:1}.match .flex{gap:8px}
+#stories .sectionhead a{font-size:12px}
+.entry .ghost,.actiongroup>*{min-height:44px}
+}
+@media(max-width:425px){
+header nav{gap:12px}header nav .marketLink{display:none}
+#art{top:18px}#intro p{margin-top:22px}
+#ledger .rail{margin:7px 0}.dot{width:7px;height:7px}
+.gate .mark{width:30px;height:30px}.badge{font-size:11px}
+}
+@media(max-width:360px){
+#art{display:none}.examples span{display:none}.risk{grid-template-columns:1fr}.dial{max-width:160px}
+.digits{top:42%}.evidence .obs{display:none}.evidence .points{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+#policy{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 12px;font-size:14px;padding:12px 14px;border-radius:10px;background:var(--raised);margin-bottom:15px}
+#policy b{color:var(--tone)}
+#policy span{font-size:13px;color:var(--pale)}
+.e-detail dd{white-space:pre-wrap}
+.e-detail dd,.next code{overflow-wrap:anywhere;min-width:0}
+.next code{display:block;padding:10px 0;font-size:12px;color:var(--mint)}
 </style>
+<link rel="stylesheet" href="/static/patrol.css">
 </head>
-<body><main>
-<header>
- <a class="brand" href="/"><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M26 17v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4h13"/><path d="m10 14 6 6L29 6"/></svg>TailCheck Agent</a>
- <nav><a href="#wallet">Wallet triage</a><a href="#api">MCP &amp; API</a><a href="https://www.coingecko.com/en/api">Powered by CoinGecko API</a></nav>
-</header>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+<path id="i-arrow" d="M4 12h16m-6-6 6 6-6 6"/>
+<path id="i-ext" d="M5 19 19 5M7 5h12v12"/>
+<path id="i-chev" d="m6 9 6 6 6-6"/>
+<path id="i-scan" d="M3 9V5q0-2 2-2h4m6 0h4q2 0 2 2v4m0 6v4q0 2-2 2h-4m-6 0H5q-2 0-2-2v-4m4-3 3 3 7-7"/>
+<path id="i-wallet" d="M20 9V6H5a2 2 0 0 1 0-4h12v4M3 4v14a2 2 0 0 0 2 2h15v-5m1-5h-5a2.5 2.5 0 0 0 0 5h5zM16 12.5h.1"/>
+<path id="i-api" d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>
+<path id="i-market" d="M4 19v-8m5 8V4m6 15V9m5 10v-5"/>
+<path id="i-notice" d="m10.3 4-8 14q-1 2 1.7 2h16q2.7 0 1.7-2l-8-14q-1.7-3-3.4 0ZM12 9v4m0 3v.2"/>
+<path id="i-stop" d="M8 2h8l6 6v8l-6 6H8l-6-6V8zM8 12h8"/>
+<path id="i-branch" d="M5 5v5q0 2 2 2h5q5 0 5 5m0-10q0 5-5 5M3 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M15 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0m0 14a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/>
+<path id="i-copy" d="M15 7V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3M11 7h8q2 0 2 2v11q0 2-2 2h-8q-2 0-2-2V9q0-2 2-2Z"/>
+<path id="i-refresh" d="M20 10a8.2 8.2 0 1 0-.2 5M20 4v6h-6"/>
+<path id="i-search" d="M16 16l5 5M3 10.5a7.5 7.5 0 1 0 15 0 7.5 7.5 0 1 0-15 0"/>
+<path id="i-lock" d="M5 10h14v11H5Zm3 0V7a4 4 0 0 1 8 0v3M12 14v3"/>
+<path id="i-layers" d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
+<path id="i-check" d="m4 13 5 5L20 6"/>
+<path id="i-clock" d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2"/>
+</defs></svg>
+<header><div class="frame flex">
+<a class="brand" href="/" aria-label="TailCheck Agent home"><svg aria-hidden="true" width="35" height="36" viewBox="0 0 36 36"><path fill="#30ad86" d="M2 8 16 1l10 5-5 5-5-2-7 4v9l7 5 13-12v7L16 35 2 26z"/><path fill="#76ffd0" d="m2 8 14 7L34 1v9L16 24 2 17z"/></svg>TailCheck <span class="over">Agent</span></a>
+<nav aria-label="Main navigation">
+<a href="#q" class="current"><i data-icon="scan"></i>Token check</a>
+<a href="#patrol"><i data-icon="clock"></i>Patrol</a>
+<a href="#wallet"><i data-icon="wallet"></i>Wallet triage</a>
+<a href="#market-panel" class="marketLink"><i data-icon="market"></i>Markets</a>
+<a href="#api"><i data-icon="api"></i>API &amp; MCP</a>
+</nav>
+<div class="network flex"><svg width="17" height="15" viewBox="0 0 17 15" aria-hidden="true"><defs><linearGradient id="sol" x2=".3" y2="1"><stop stop-color="#55f6c1"/><stop offset="1" stop-color="#a178f6"/></linearGradient></defs><path d="M3 1h14l-3 3H0ZM0 6h14l3 3H3ZM3 11h14l-3 3H0Z" fill="url(#sol)"/></svg>Solana <span class="inline muted"><i data-icon="lock"></i>Read-only</span></div>
+</div></header>
+<main class="frame">
 <section id="intro">
- <div class="over">Solana token due diligence · Read-only</div>
- <h1>No evidence, <span class="accent">no score.</span></h1>
- <p>Check a mint before trusting a ticker. TailCheck explains the risks, shows its sources and refuses to score when key evidence is missing.</p>
+<div id="art" aria-hidden="true">
+<svg viewBox="0 0 570 500" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="slab" x1=".2" y1="0" x2=".78" y2="1"><stop stop-color="#275346"/><stop offset=".58" stop-color="#122e2b"/><stop offset="1" stop-color="#0f2624"/></linearGradient>
+ <linearGradient id="edge"><stop stop-color="#23785f"/><stop offset=".04" stop-color="#12352e"/><stop offset=".49" stop-color="#268068"/><stop offset=".5" stop-color="#165142"/><stop offset=".96" stop-color="#113327"/><stop offset="1" stop-color="#2d9771"/></linearGradient>
+ <linearGradient id="light" x2="0" y2="1"><stop stop-color="#d6ffef"/><stop offset=".6" stop-color="#54f6b5"/><stop offset="1" stop-color="#1ebe93"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#21ef9b" stop-opacity=".2"/><stop offset="1" stop-color="#2ceba5" stop-opacity="0"/></radialGradient>
+ <pattern id="wires" width="36" height="20" patternUnits="userSpaceOnUse"><path d="M0 0 36 20M0 20 36 0" stroke="#65ddbf" stroke-opacity=".32" stroke-width=".65"/></pattern>
+ <path id="tile" d="M-169-12-22-94Q0-106 22-94L169-12Q190 0 169 12L22 94Q0 106-22 94L-169 12Q-190 0-169-12Z"/>
+ <g id="plate">
+ <path fill="url(#edge)" d="M-179 0v11q0 7 10 13l147 82q22 12 44 0l147-82q10-6 10-13V0Z" stroke="#367761"/>
+ <use href="#tile" fill="url(#slab)" stroke="#5de2b1" stroke-width="1.2"/>
+ <use href="#tile" fill="url(#wires)"/>
+ <use href="#tile" transform="scale(.9)" fill="none" stroke="#48b18a" stroke-width=".8" stroke-dasharray="3 5"/>
+ <path d="M-156 26l49 27M132 39l20-11" stroke="#85ffd0" stroke-width="2.5"/>
+ </g>
+ <g id="node"><circle r="8" stroke="#4fbc93" fill="#0e231d"/><circle r="3" fill="#80ffd4"/></g>
+ <g id="cross" stroke="#71bfa7" opacity=".65"><path d="M-5 0H5M0-5V5"/></g>
+</defs>
+<ellipse cx="291" cy="244" rx="271" ry="236" fill="url(#glow)"/>
+<g transform="translate(298 176)">
+ <g stroke="#296451" stroke-width="1" fill="none"><path d="M-218 174-2 294 215 173M-208 148V-10L-9-122M207 148V-10L9-122" stroke-dasharray="3 5"/>
+ <path d="M-256 88h77L0 188 180 88h58M-256 88l-21 14M-232-5h54M183 0h43M0 112v191"/>
+ </g>
+ <use href="#tile" transform="translate(0 158) scale(1.12)" stroke="#3f9d80" fill="none" opacity=".45" stroke-dasharray="4 4"/>
+ <use href="#plate" y="144" opacity=".65"/>
+ <use href="#plate" y="73" opacity=".88"/>
+ <g stroke="#4dbe93" stroke-dasharray="3 4"><path d="M-161 0v143M-89 52v142M0 98v142M89 52v142M161 0v143"/></g>
+ <use href="#plate"/>
+ <use href="#tile" transform="translate(0 -10) scale(.94)" fill="#1befa8" fill-opacity=".055" stroke="#67f1ba"/>
+ <ellipse cy="-9" rx="116" ry="66" fill="#071e19" stroke="#3a9675"/>
+ <ellipse cy="-18" rx="116" ry="66" fill="url(#edge)" stroke="#66f4bf"/>
+ <ellipse cy="-23" rx="115" ry="65" fill="#123f34" stroke="url(#light)" stroke-width="2"/>
+ <ellipse cy="-23" rx="104" ry="58" fill="url(#glow)" stroke="#90ffd5" stroke-width="2" stroke-dasharray="1 6"/>
+ <path d="m-70-22 50 28L61-40l16 10-97 55-50-29z" fill="#13b887" stroke="#55dbad"/>
+ <path d="m-70-23 19-11 31 17 78-43 20 12-98 55z" fill="url(#light)" stroke="#caffed" stroke-width="1.5"/>
+ <path d="m-130-74 0-27-56-31h-51M130-70v-28l42-23h58M117 181l56 31h44M-121 172l-58 33h-53" fill="none" stroke="#4db691"/>
+ <use href="#node" x="-130" y="-74"/><use href="#node" x="130" y="-70"/><use href="#node" x="117" y="181"/><use href="#node" x="-121" y="172"/>
+ <use href="#cross" x="215" y="174"/><use href="#cross" x="-218" y="174"/><use href="#cross" x="0" y="294"/>
+ <g fill="#6eeabe"><rect x="-241" y="-135" width="6" height="6"/><rect x="227" y="-124" width="6" height="6"/><rect x="217" y="209" width="6" height="6"/><rect x="-235" y="202" width="6" height="6"/></g>
+</g></svg></div>
+<div class="over inline"><i data-icon="scan"></i>Solana token risk</div>
+<h1>Check a token.<br><span class="green">Trace the risk.</span></h1>
+<p>See what drives a risk score, what’s missing, and when there’s too little evidence for a verdict.</p>
 </section>
-<section class="panel">
- <label for="q">Solana mint, ticker or CoinGecko ID</label>
- <form id="f">
-  <input id="q" required maxlength="120" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Paste a mint or try BONK">
-  <select id="mode" aria-label="Lookup mode"><option value="">Mint or ID first</option><option value="ticker">Exact ticker</option></select>
-  <button id="go" type="submit">Check token →</button>
- </form>
- <div class="examples" id="examples"><span class="muted">Live mints</span>
-  <a href="/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&amp;auto=1">BONK ↗</a>
-  <a href="/?q=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&amp;auto=1">JUP</a>
-  <a href="/?q=4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R&amp;auto=1">RAY</a>
-  <a href="/?q=EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm&amp;auto=1">WIF</a>
-  <a href="#stories">Try a case ↓</a>
- </div>
-</section>
+<section id="search" aria-label="Token search">
+<form id="f" class="search">
+<label class="field"><i data-icon="search"></i><input id="q" aria-label="Solana mint, ticker or CoinGecko ID" placeholder="Solana mint, ticker or CoinGecko ID" spellcheck="false" required autocomplete="off" autocapitalize="none" maxlength="120"></label>
+<select id="mode" aria-label="Lookup mode"><option value="">Mint or ID first</option><option value="ticker">Exact ticker</option></select>
+<button class="btn" id="go">Check token <i data-icon="arrow"></i></button>
+</form>
+<div class="examples flex" id="examples"><span>Try a mint</span>
+<a class="chip" style="--dot:#ffab5b" href="/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&amp;auto=1">BONK</a>
+<a class="chip" style="--dot:#69e3b0" href="/?q=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&amp;auto=1">JUP</a>
+<a class="chip" style="--dot:#9984fb" href="/?q=4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R&amp;auto=1">RAY</a>
+<a class="chip" style="--dot:#edaeb6" href="/?q=EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm&amp;auto=1">WIF</a>
+</div></section>
 <div id="out" tabindex="-1"></div>
-<section id="stories" aria-label="Investigations">
- <a class="story" href="/?wallet=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs">
-  <span class="over">Live · wallet</span><b>Recheck a past risk flag</b>
-  <span class="muted">Inspect today’s holdings in the original public wallet. The flagged token may be gone.</span></a>
- <a class="story" href="/?demo=1&amp;case=refusal">
-  <span class="over">Synthetic · offline</span><b>See a refusal</b>
-  <span class="muted">Remove the pool records from a sample and run the same rules. See why the score disappears.</span></a>
- <a class="story" href="/?q=PEPE&amp;mode=ticker&amp;auto=1">
-  <span class="over">Live · exact ticker</span><b>Check PEPE for name clashes</b>
-  <span class="muted">Search by symbol, even if it matches a coin ID. Choose a mint if several match.</span></a>
+<section id="stories" aria-label="Examples">
+<div class="row sectionhead"><h2 class="over">Example checks</h2><a class="inline muted small" href="#wallet">Try wallet triage <i data-icon="chev"></i></a></div>
+<div class="cases">
+<a class="case" style="--c:var(--mint)" href="/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&amp;auto=1"><div class="flex"><span class="mark"><i data-icon="layers"></i></span><span class="over">Bonk · Mint</span><span class="arrow"><i data-icon="ext"></i></span></div><b>Follow the evidence</b><p>Trace BONK’s risk signals back to their sources and check for public notices.</p></a>
+<a class="case" style="--c:var(--sky)" href="/?q=PEPE&amp;mode=ticker&amp;auto=1"><div class="flex"><span class="mark"><i data-icon="branch"></i></span><span class="over">Pepe · Exact ticker</span><span class="arrow"><i data-icon="ext"></i></span></div><b>Spot a name clash</b><p>Compare Solana mints that share a ticker before choosing which one to check.</p></a>
+<a class="case" style="--c:var(--lilac)" href="/?demo=1&amp;case=refusal"><div class="flex"><span class="mark"><i data-icon="stop"></i></span><span class="over">Synthetic · Offline</span><span class="arrow"><i data-icon="ext"></i></span></div><b>See a refusal</b><p>Remove pool data from a sample and see exactly why scoring stops.</p></a>
+</div></section>
+<section class="panel" id="patrol" aria-labelledby="patrol-title">
+<div class="row"><h2 id="patrol-title" class="inline"><i data-icon="clock"></i>Watchlist &amp; patrol</h2>
+<button id="watch-refresh" class="ghost"><i data-icon="refresh"></i>Refresh records</button></div>
+<p class="small muted">Shared by everyone on this server. Anyone with write access can add or remove a mint. Removal keeps its history.</p>
+<div id="heartbeat" class="small" role="status">Reading the latest patrol…</div>
+<div class="watch-tools">
+<form class="entry" id="watch-form"><input id="watch-mint" aria-label="Full mint to watch" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="Full Solana mint" required maxlength="120">
+<button class="btn" id="watch-add" disabled>Add to watchlist</button></form>
+<div class="flex small"><button class="text" id="watch-example">Use BONK mint</button><span class="muted" id="watch-count"></span></div>
+</div>
+<div id="watch-message" class="small" role="status"></div>
+<div id="watch-list"></div>
+<div id="history" hidden>
+<div class="row"><h3 id="timeline-title" tabindex="-1">Patrol history</h3><a id="history-link" class="small">History JSON ↗</a></div>
+<div class="mono muted" id="history-mint"></div>
+<p id="history-state" class="small" role="status"></p>
+<div class="history-body" hidden>
+<div><div id="timeline" role="group" aria-label="Observations, newest first"></div>
+<button class="ghost" id="older" hidden>Load earlier records</button></div>
+<div id="compare" aria-label="Comparison"></div>
+</div>
+</div>
 </section>
 <section class="panel" id="wallet">
- <h2>Wallet triage</h2>
- <p class="muted">Check up to three of the largest priced non-major holdings. Public addresses only. No wallet connection or signature.</p>
- <form id="wallet-form">
-  <input id="wallet-address" aria-label="Public Solana wallet address" maxlength="44" placeholder="Public Solana wallet address" autocomplete="off" autocapitalize="none" spellcheck="false" required>
-  <button id="wallet-go" type="submit" class="ghost">Check wallet →</button>
- </form>
+<div><h2 class="inline"><i data-icon="wallet"></i>Wallet triage</h2><p class="muted small">Check up to three of the largest priced non-major holdings. No connection or signature. <a href="/?wallet=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs">Recheck a public wallet →</a></p></div>
+<form id="wallet-form" class="entry"><input id="wallet-address" aria-label="Public Solana wallet address" maxlength="44" required placeholder="Public Solana wallet address" spellcheck="false" autocomplete="off" autocapitalize="none"><button class="ghost" id="wallet-go">Check wallet <i data-icon="arrow"></i></button></form>
 </section>
-<details class="panel" id="api">
- <summary>For agents · MCP, JSON &amp; offline replay</summary>
- <p>Use <code>tailcheck_verdict</code> with a mint, <code>tailcheck_wallet</code> with a public address, or <code>tailcheck_health</code>. A refused verdict returns a null score.</p>
- <nav><a href="/llms.txt">Agent API</a><a href="/api/openapi.json">OpenAPI</a><a href="https://github.com/Darkernity/tailcheck-agent#mcp-over-stdio">MCP setup</a><a href="/?demo=1">Synthetic offline example</a></nav>
-</details>
-<details id="market-panel" class="panel">
- <summary>Solana ecosystem by market cap · load live data</summary>
- <div id="markets" aria-live="polite"></div>
-</details>
-<footer>Powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>. TailCheck computes its own risk scores. They are independent of CoinGecko ratings. Read-only research. No trades or financial advice.</footer>
+<details id="api" class="panel fold"><summary><i data-icon="api"></i>For agents · API &amp; MCP</summary>
+<p>Request a verdict by mint. A refusal returns a null score.</p><code id="api-example"></code>
+<p>MCP over stdio · call <b>tailcheck_verdict</b> with a mint, <b>tailcheck_wallet</b> with a public address, or <b>tailcheck_health</b> for status.</p>
+<p>Set <code>TAILCHECK_API_BASE</code> to this upgraded server for <b>tailcheck_watchlist</b> and <b>tailcheck_changes</b> with a full mint. All tools are read-only.</p>
+<nav><a href="/llms.txt">Agent API</a><a href="/api/openapi.json">OpenAPI</a><a href="https://github.com/Darkernity/tailcheck-agent#mcp-over-stdio">MCP setup ↗</a><a href="/?demo=1">Synthetic sample</a></nav></details>
+<details id="market-panel" class="panel fold"><summary><i data-icon="market"></i>Solana markets by market cap</summary><div id="markets" aria-live="polite"></div></details>
+<footer>Data by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>. TailCheck calculates its own risk scores independently of CoinGecko ratings. Read-only research. No trades or financial advice.</footer>
 </main>
+<dialog id="manual" aria-labelledby="manual-title"><h2 id="manual-title">Select and copy</h2><textarea rows="9" id="fallback" readonly aria-label="Text to copy"></textarea><form method="dialog"><button class="ghost">Close</button></form></dialog>
+<div id="feedback" role="status"></div>
+<dialog id="remove-watch" aria-labelledby="remove-title"><h2 id="remove-title">Remove for everyone?</h2>
+<p class="mono" id="remove-mint"></p><p>Future patrols will skip this mint. Any check already in flight can finish. Its recorded history stays public.</p>
+<form method="dialog" class="tools"><button class="ghost" value="cancel" autofocus>Keep mint</button><button class="ghost" value="remove">Remove mint</button></form></dialog>
 <script>
+"use strict";
 const $=s=>document.querySelector(s), esc=s=>String(s??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const measuredPercent=raw=>{
  if(typeof raw==='number')return Number.isFinite(raw)?raw:null;
@@ -175,21 +467,13 @@ const list=items=>`<ul>${items.map(x=>`<li>${esc(readable(x))}</li>`).join('')}<
 const names={
  dex_liquidity:'DEX reserves',liquidity_concentration:'Share in one pool',
  holder_concentration_top10:'Top 10 holders’ share',holder_concentration_top1:'Largest holder’s share',
- volume_to_mcap:'24h volume relative to market cap',fdv_to_mcap:'Fully diluted value relative to market cap',
+ volume_to_mcap:'24h volume / market cap',fdv_to_mcap:'FDV / market cap',
  pool_count:'Pool count',oldest_pool_age:'Age of oldest pool',trader_breadth:'Distinct traders',
  volatility_24h:'24h price move',volatility_1h:'1h price move',geckoterminal_unverified:'Unverified on GeckoTerminal',
  mint_authority:'Minting permission',freeze_authority:'Freezing permission',honeypot:'Honeypot flag',
  developer_holding:'Developer share',coingecko_listing:'CoinGecko listing',public_notice:'Public notice'
 };
 const label=k=>names[k]||readable(k);
-function reason(d){
- if(d.refused)return 'No score. Required evidence is missing or invalid — '+d.missing_mandatory.map(readable).join(', ')+'.';
- if(d.manual_review_required&&d.risk_score<=24)return 'A CoinGecko notice raises the label to CAUTION. It adds zero points and needs human review.';
- return ({LOWER_RISK:'Fewer risk signals met the thresholds. This does not establish safety.',
-  CAUTION:'The risk points put this mint in the caution range. Review the largest contributors.',
-  HIGH_RISK:'Several warning signs warrant a closer review.',
-  SEVERE_RISK:'The score reached the highest risk band. Check the evidence behind it.'})[d.verdict]||'Review the evidence.';
-}
 function drivers(d){
  const items=d.evidence.filter(e=>e.points>0).sort((a,b)=>b.points-a.points).slice(0,3);
  return items.length?items.map(e=>label(e.rule)+' +'+e.points).join(' · '):'No points added by the rules.';
@@ -203,23 +487,11 @@ function conclusion(d){
  return [d.demo?'TailCheck · SYNTHETIC OFFLINE EXAMPLE':'TailCheck · Powered by CoinGecko API · https://www.coingecko.com/en/api',
   `${d.token.name||'Token'} (${d.token.symbol||'—'}) · ${d.mint}`,
   `${d.verdict} · ${d.refused?'No score':d.risk_score+'/100 · sensitivity '+interval(d)+' · optional checks '+coverage(d)}`,
+  (d.replay?'Historical replay · ':'')+(d.decision?.state||'Decision unavailable')+' · '+(d.decision?.allow_research_draft?'Research only':'Draft paused'),
   reason(d),d.refused?'':drivers(d),
   d.public_notice?'CoinGecko notice · '+String(d.public_notice).replace(/<[^>]*>/g,''):'',
   d.gaps.length?'Gaps · '+d.gaps.map(readable).join(' / '):'',
   at(d.as_of)+' · '+d.rules_version,'TailCheck rules. No financial advice.'].filter(Boolean).join('\n');
-}
-function setupCopy(d){
- const copy=$('#copy'),fallback=$('#fallback'),status=$('#copy-status');
- copy.onclick=async()=>{
-  const text=conclusion(d);
-  try{
-   await navigator.clipboard.writeText(text);
-   status.textContent='Copied';fallback.hidden=true;
-  }catch{
-   status.textContent='Select and copy below.';
-   fallback.hidden=false;fallback.value=text;fallback.focus();fallback.select();
-  }
- };
 }
 function ratio(amount,reserve){
  const a=measuredPercent(amount),r=measuredPercent(reserve);
@@ -231,114 +503,23 @@ function ratio(amount,reserve){
 }
 function rpcPanel(r){
  if(!r)return '';
- if(r.status==='disabled')return '<p class="muted small">Optional Solana RPC check disabled.</p>';
- return `<section class="panel"><h2>Solana RPC · unscored</h2>
- <p class="small">getAccountInfo · ${esc(at(r.fetched_at))}${r.slot!=null?' · slot '+esc(r.slot):''}</p>
- ${r.status==='ok'?`<p>${esc(r.program)} · Mint authority ${esc(r.mint_authority)} · Freeze authority ${esc(r.freeze_authority)}</p>
- ${r.conflicts.length?`<p class="down">Conflicts with CoinGecko on ${esc(readable(r.conflicts.join(', ')))}</p>`:''}
- <p class="muted">Extensions · ${esc(r.extensions?.join(', ')|| (r.extensions?'None reported':'Unknown'))}</p>`
- :`<p>Authority check ${esc(readable(r.status))}. No verification inferred.</p>`}</section>`;
-}
-function render(d){
- const m=d.metrics,v=k=>m[k]?.value,t=d.token,reserve=v('deepest_pool_reserve_usd');
- const kpi=(l,x)=>`<div class="kpi"><div class="small muted">${l}</div><b>${x}</b></div>`;
- const check=d.solana_rpc;
- const tone=d.refused||d.verdict==='CAUTION'?'gold':d.verdict==='LOWER_RISK'?'mint':'red';
- const dataURL=d.demo?'/api/demo'+(d.demo_case==='refusal'?'?case=refusal':''):'/api/verdict?q='+key(d.mint);
- $('#out').innerHTML=`
- <section class="panel result" id="verdict" style="--tone:var(--${tone})">
-  ${d.demo?`<p class="note"><strong>SYNTHETIC OFFLINE EXAMPLE</strong> · ${d.refused?'Pool records removed from the fixture.':'Fictional token and market.'} No live data.</p>`:''}
-  <div class="row"><h2>${esc(t.name||'Unknown token')} <span class="muted">${esc(t.symbol)}</span></h2>${verdictBadge(d.verdict)}</div>
-  <div class="mono">${esc(d.mint)} ${d.demo?'':solscan(d.mint)}</div>
-  <p class="lead">${esc(reason(d))}</p>
-  ${d.refused?`<p><b>INSUFFICIENT_EVIDENCE</b> · No risk score or interval. Optional checks were skipped.</p>
-    <p>Recheck when the missing data is available. <a href="#gaps">See what would change this</a>.</p>
-    ${d.demo?`<a class="btn ghost" href="/?demo=1">Restore sample pools</a> <a class="btn ghost" href="${tokenURL('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')}">Run a live mint check</a>`:''}`:
-    `<div>${esc(drivers(d))}</div>
-    <div class="facts">
-     <div><span class="over">TailCheck risk</span><b>${esc(d.risk_score)} / 100</b><small>Higher means more risk signals.</small></div>
-     <div><span class="over">Score interval</span><b>${esc(interval(d))}</b><small>Sensitivity to selected gaps. No statistical confidence implied.</small></div>
-     <div><span class="over">Optional checks</span><b>${coverage(d)}</b><small>${esc(d.uncertainty.level)} uncertainty by coverage. <a href="#gaps">Review gaps</a></small></div>
-    </div>
-    <details class="small muted"><summary>How coverage and the interval work</summary>
-     Coverage tracks the top 10 and largest holder shares, mint and freeze permissions, pool age and volume relative to market cap. Even 100% can leave other gaps. The interval starts at this score and tests adverse values for unknown honeypot, top 10 and authority checks only.</details>`}
-  ${d.public_notice?`<p class="note"><strong>CoinGecko public notice · 0 points</strong><br>${esc(String(d.public_notice).replace(/<[^>]*>/g,''))}</p>`:''}
-  ${check?.conflicts?.length?'<p class="warning">Solana RPC disagrees with CoinGecko. <a href="#authority">Review authorities</a>. The score excludes RPC.</p>':''}
-  <div class="tools"><button class="ghost" id="copy">Copy conclusion</button><span role="status" id="copy-status"></span>
-   ${d.refused?'':'<a href="#size-panel">Compare sell size</a><a href="#ledger">Evidence</a>'}
-   <a href="#trace">Agent trace</a><a href="${dataURL}">${d.demo?'Sample JSON':'Recheck JSON'}</a>
-   <a href="#q">Check another</a><a href="#stories">Cases</a></div>
-  <textarea hidden readonly id="fallback" rows="6" aria-label="Conclusion to copy"></textarea>
-  <div class="small muted">${d.demo?'Synthetic replay':'Powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>'} · ${esc(at(d.as_of))}${d.cached?' · cached':''} · ${esc(d.rules_version)}</div>
- </section>
- <div class="grid"><div>
-  <section id="gaps" class="panel"><h2>What’s still unknown</h2>
-   ${d.gaps.length?list(d.gaps):'<p>No recorded gaps.</p>'}
-   <h3>What would change my mind</h3>${list(d.what_would_change_my_mind)}
-  </section>
-  ${d.refused?'':`<section class="panel" id="pools"><h2>Solana pools · first page by reserve</h2>
-   <p class="muted small">Showing up to 10 pools. A dash means no measurement. ${d.demo?'Synthetic example.':credit}</p>
-   <div class="wrap" tabindex="0"><table>
-   <tr><th>DEX / pair</th><th class="r">Reserve</th><th class="r">24h vol</th><th class="r">5m</th><th class="r">1h</th><th class="r">24h</th><th>Created</th></tr>
-   ${d.pools.map(p=>`<tr><td>${esc(p.dex)} · ${esc(p.name)}<div class="mono muted">${esc(p.address)}</div></td>
-    <td class="r">${usd(p.reserve_in_usd)}</td><td class="r">${usd(p.volume_usd?.h24)}</td>
-    <td class="r">${pct(p.price_change_percentage?.m5)}</td><td class="r">${pct(p.price_change_percentage?.h1)}</td>
-    <td class="r">${pct(p.price_change_percentage?.h24)}</td><td class="small">${esc(at(p.pool_created_at))}</td></tr>`).join('')}</table></div></section>`}
- </div><div>
- ${d.refused?'':`<section class="panel" id="size-panel">
-  <div class="over">${d.demo?'Synthetic offline example':credit}</div>
-  <h2>Sell size vs. pool reserve</h2>
-  <label for="size" class="muted small">Hypothetical sale in USD</label>
-  <input id="size" type="number" min="0" step="any" inputmode="decimal" value="1000">
-  <output id="ratio" for="size" aria-live="polite"></output>
- <p>${reserve>0?'Deepest pool on page 1 · '+esc(d.pools[0]?.name)+' · '+usd(reserve):'No positive pool reserve on page 1.'}</p>
-  <div class="muted small">Sale amount ÷ largest reported USD reserve. Reserve is not executable depth. This estimates neither slippage nor proceeds. No order is placed.</div>
- </section>
- <section class="panel"><h2>${d.demo?'Synthetic':'CoinGecko'} market snapshot</h2><div class="kpis">
-   ${kpi('Price',usd(v('price_usd')))}${kpi('DEX reserves',usd(v('total_reserve_in_usd')))}
-   ${kpi('Market cap',usd(v('market_cap_usd')))}${kpi('FDV',usd(v('fdv_usd')))}
-   ${kpi('24h volume',usd(v('volume_h24_usd')))}${kpi('Vol / mcap',v('volume_to_mcap')==null?'—':(v('volume_to_mcap')*100).toFixed(3)+'%')}
-   ${kpi('CoinGecko rank',esc(v('coingecko_market_cap_rank')))}${kpi('GT score',v('gt_score')?.toFixed(1)??'—')}</div></section>`}
- <div id="authority">${rpcPanel(check)}</div>
- ${d.refused?'':`<section class="panel"><h2>Holders &amp; permissions</h2><table>
-   ${[['Mint authority',authority(v('mint_authority'))],['Freeze authority',authority(v('freeze_authority'))],
-      ['Honeypot check',v('is_honeypot')??'UNVERIFIED'],['Holders',v('holder_count')?.toLocaleString()],
-      ['Top 1',v('top_1_holder_pct')!=null?v('top_1_holder_pct')+'%':null],
-      ['Top 10',v('top_10_holder_pct')!=null?v('top_10_holder_pct')+'%':null],
-      ['Developer holding',v('developer_holding_pct')!=null?v('developer_holding_pct')+'%':null],
-      ['Oldest pool (days)',v('oldest_pool_age_days')],['Pools (page 1)',v('pools_on_page_1')]]
-     .map(r=>`<tr><td class="muted">${r[0]}</td><td class="r"><b>${esc(r[1])}</b></td></tr>`).join('')}</table>
-   <div class="small muted">Unknown permissions do not establish safety. Shares can include exchanges and pools.</div></section>`}
- </div></div>
- ${d.refused?'':`<section class="panel" id="ledger"><h2>Evidence ledger · ${d.demo?'synthetic':credit}</h2><div class="wrap" tabindex="0"><table>
- <tr><th>Rule</th><th class="r">Observed</th><th>Scale</th><th class="r">Points</th><th>Endpoint / field / fetched</th></tr>
- ${d.evidence.map(e=>`<tr><td><b>${esc(label(e.rule))}</b>${e.note?`<div class="small muted">${esc(e.note)}</div>`:''}</td>
- <td class="r mono">${esc(e.observed)}</td><td class="small">${esc(e.threshold)}</td><td class="r"><b>${esc(e.points)}</b></td>
- <td class="mono muted">${esc(e.endpoint)}<br>${esc(e.field)}<br>${esc(at(e.fetched_at))}</td></tr>`).join('')}</table></div></section>`}
- <section class="panel" id="trace"><h2>Agent trace</h2>
- <ol>${d.report.plan.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
- ${d.tools_called.length?`<div class="wrap" tabindex="0"><table><tr><th>Endpoint</th><th>Status</th><th class="r">ms</th></tr>
- ${d.tools_called.map(c=>`<tr><td class="mono">${esc(c.endpoint)}</td><td>${esc(c.status)}</td><td class="r">${esc(c.ms)}</td></tr>`).join('')}</table></div>`:'<p>Offline replay · no tools called.</p>'}
- <p class="mono muted">Snapshot SHA-256 · ${esc(d.snapshot_sha256)}</p>
- <a href="#q">Check another token ↑</a></section>`;
- setupCopy(d);
- if(!d.refused){
-  const size=$('#size');
-  size.oninput=()=>{$('#ratio').textContent=ratio(size.value,reserve)};
-  size.oninput();
- }
+ if(r.status==='disabled')return '<p class="muted small">The operator disabled the Solana RPC check.</p>';
+ const fields={mint_authority:'Mint authority',freeze_authority:'Freeze authority',supply:'Supply · base units',decimals:'Decimals',program:'Program'};
+ return `<div class="rpc">
+ <p class="small muted">getAccountInfo · finalized · ${esc(at(r.fetched_at))}${r.slot!=null?' · slot '+esc(r.slot):''}</p>
+ ${r.status!=='ok'?`<p class="warn">RPC ${esc(readable(r.status))}. The chain values are unknown. The score uses CoinGecko evidence alone.</p>`:''}
+ ${r.comparisons?`<table aria-label="CoinGecko and Solana mint comparison"><thead><tr><th>Field</th><th>Solana RPC</th><th>CoinGecko</th><th>Result</th></tr></thead>
+ <tbody>${Object.entries(fields).map(([k,title])=>{
+  const v=r.comparisons[k]||{};
+  return `<tr><th scope="row">${title}</th><td>${esc(v.rpc??'Unknown')}</td><td>${esc(v.coingecko??'Unknown')}</td>
+  <td class="${v.status==='match'?'green':v.status==='mismatch'?'down':'muted'}">${esc(v.status||'unknown')}</td></tr>`;
+ }).join('')}</tbody></table>`:''}
+ ${r.owner?`<p class="mono muted">Program owner · ${esc(r.owner)}</p>
+ <p class="muted small">Extensions · ${esc(r.extensions?.join(', ')||(r.extensions?'None reported':'Unknown'))}</p>`:''}
+ <p class="muted small">Only exact, comparable values can match. CoinGecko’s raw total supply is separate from normalized supply. These records may come from different times.</p></div>`;
 }
 function authority(v){
  return v===false||v==='no'?'REVOKED':v===true||v==='yes'?'ACTIVE':'UNVERIFIED';
-}
-function choose(d,q){
- $('#out').innerHTML=`<section class="panel"><div class="over">No score · ${credit}</div>
- <h2>Choose the Solana mint for “${esc(q)}”</h2>
- <p>Confirm the address before continuing. ${d.truncated?'Only the first eight matches were checked. More may exist.':'A name alone could identify the wrong token.'}</p>
- <div class="wallet-cards">${d.candidates.map(c=>`<article class="kpi"><b>${esc(c.name)} · ${esc(c.symbol)}</b>
- <p class="muted">${esc(c.id)} · Rank ${esc(c.market_cap_rank)}</p>
- <p class="mono">${esc(c.mint)}</p><div class="tools"><a class="btn ghost" href="${tokenURL(c.mint)}">Check this mint</a>${solscan(c.mint)}</div>
- </article>`).join('')}</div></section>`;
 }
 const walletLabel=h=>[h.name,h.symbol].filter(Boolean).map(esc).join(' · ')||'Unnamed token';
 function walletCard(v){return `<article class="kpi"><b>${walletLabel(v)}</b>
@@ -365,88 +546,385 @@ function renderWallet(d){
  ${s.unpriced_count?'<p class="small muted">The priced total and its shares exclude unpriced holdings.</p>':''}`}
  <a href="#wallet">Check another wallet</a> · <a href="#stories">Cases</a></section>`;
 }
-let busy=false,activeQuery=location.search;
-window.addEventListener('popstate',()=>{
- if(location.search!==activeQuery)location.reload();
+
+const icon=n=>`<svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><use href="#i-${n}"/></svg>`;
+document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
+const bonk=new URL($('#examples a').href).searchParams.get('q');
+const short=s=>s.length>18?s.slice(0,6)+'…'+s.slice(-6):s;
+const validMint=s=>/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
+function apiExample(m=bonk){
+ $('#api-example').textContent='HTTP\ncurl "'+location.origin+'/api/verdict?q='+key(m)+'"\n\nMCP client prompt\nUse tailcheck_verdict to check Solana mint '+m+'. Show the verdict, evidence gaps and review requirements.';
+}
+apiExample();
+let feedbackTimer;
+async function copyText(text,message){
+ try{
+  await navigator.clipboard.writeText(text);
+  $('#feedback').textContent=message;
+  clearTimeout(feedbackTimer);feedbackTimer=setTimeout(()=>$('#feedback').textContent='',2500);
+ }catch{
+  $('#fallback').value=text;
+  $('#manual').showModal();$('#fallback').focus();$('#fallback').select();
+ }
+}
+const mintCopy=m=>`<button class="iconbtn" aria-label="Copy full mint address" title="Copy full mint address" data-copy="${esc(m)}">${icon('copy')}</button>`;
+document.addEventListener('click',e=>{
+ const btn=e.target.closest('[data-copy]');
+ if(btn)copyText(btn.dataset.copy,'Mint address copied');
 });
-async function load(kind,value,mode='',anchor=''){
+function reason(d){
+ if(d.refused)return 'No score. Missing or invalid evidence includes '+d.missing_mandatory.map(readable).join(', ')+'.';
+ if(d.manual_review_required)return d.verdict==='CAUTION'&&d.risk_score<=24?'A CoinGecko notice raises the verdict to Caution. It adds no points and needs human review.':'A CoinGecko notice requires human review and adds no points. Review the risk signals below.';
+ return ({LOWER_RISK:'Fewer rules added risk points. This does not establish safety.',
+ CAUTION:'The score falls in the caution range. Check the largest contributors below.',
+ HIGH_RISK:'Several risk signals warrant a closer look. Start with the highest point values.',
+ SEVERE_RISK:'The score reached the highest risk band. Inspect the evidence before proceeding.'})[d.verdict]||'Review the evidence.';
+}
+function noticeUrl(d){
+ const link=String(d.public_notice||'').match(/href\s*=\s*["'](https:\/\/[^"'<> ]+)/i);
+ if(!link)return '';
+ try{const u=new URL(link[1].replaceAll('&amp;','&'));return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}
+}
+function stamp(d){
+ return `<span class="mono">${esc(at(d.as_of))}${d.cached?' · cached':''}</span><br>${d.demo?'Synthetic replay':credit}`;
+}
+function avatar(seed){
+ // A symmetric mint fingerprint. Repeated symbols can have distinct addresses.
+ let squares='';
+ for(let y=0;y<5;y++)for(let x=0;x<3;x++){
+  let code=seed.charCodeAt((y*3+x)%seed.length);
+  if(code%3===0)continue;
+  for(const n of new Set([x,4-x]))squares+=`<rect x="${9+n*5.4}" y="${9+y*5.4}" width="4.8" height="4.8" rx=".8" fill="${code%2?'#71f8bd':'#2bc993'}"/>`;
+ }
+ return `<svg class="ident" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="21" fill="#103029" stroke="#225749"/>${squares}</svg>`;
+}
+function identity(d){
+ const symbol=d.token.symbol?.toUpperCase()||d.token.name||'Token';
+ return `<div class="profile row"><div class="flex">${avatar(d.mint)}<div>
+ <h2 class="token-name">${esc(symbol)} <small>${esc(d.token.name||'')}</small></h2>
+ <div class="address mono flex"><span title="${esc(d.mint)}">${esc(short(d.mint))}</span>${mintCopy(d.mint)}
+ ${d.demo?'':`<a class="iconbtn" aria-label="Open mint in Solscan" href="https://solscan.io/token/${key(d.mint)}" target="_blank" rel="noopener noreferrer">${icon('ext')}</a>`}</div></div></div>
+ <div class="stamp muted small">${stamp(d)}</div></div>`;
+}
+const colors=['var(--mint)','var(--sky)','var(--lilac)','#f3abdf','#c4d6e8'];
+function dial(d){
+ const pts=d.risk_score,hi=d.score_interval?.[1];
+ let ticks='';
+ for(let i=0;i<=100;i++){
+  const color=i<pts?'var(--tone)':i<hi?'#886639':'#2a363e';
+  ticks+=`<path d="M120 11v${i%5===0?18:12}" stroke="${color}" stroke-width="2.4" transform="rotate(${(i-50)*2.34} 120 120)"/>`;
+ }
+ const needle=(n,r,color)=>`<circle cx="120" cy="11" r="${r}" fill="${color}" stroke="#10151a" stroke-width="1.8" transform="rotate(${(n-50)*2.34} 120 120)"/>`;
+ return `<figure class="dial" aria-label="Risk score. Higher means more risk signals."><svg viewBox="0 0 240 183" aria-hidden="true">${ticks}
+ ${hi!=null?needle(hi,4,'#f8dfba'):''}${needle(pts,5.8,'var(--tone)')}
+ <g fill="#a8b7c3" font-size="11" font-family="monospace"><text x="27" y="182">0</text><text x="192" y="182">100</text></g></svg>
+ <figcaption class="digits"><b>${esc(pts)}</b> <small>/ 100</small><span id="score-caption" class="score-cap" aria-live="polite">Risk score</span></figcaption></figure>`;
+}
+function observation(e){
+ const val=measuredPercent(e.observed);
+ if(val==null)return esc(readable(e.observed));
+ switch(e.rule){
+  case 'dex_liquidity': return usd(val);
+  case 'volume_to_mcap':case 'liquidity_concentration':return +(val*100).toFixed(5)+'%';
+  case 'fdv_to_mcap':return val+'×';
+  case 'oldest_pool_age':return val+' days';
+  case 'holder_concentration_top1':case 'holder_concentration_top10':case 'volatility_24h':case 'volatility_1h':case 'developer_holding':return val+'%';
+  default:return esc(e.observed);
+ }
+}
+const firstRules=d=>d.evidence.filter(e=>e.points>0).sort((a,b)=>b.points-a.points);
+function rule(e,i,c){
+ const notice=e.rule==='public_notice'&&e.observed==='present';
+ return `<div class="evidence" style="--c:${c}"><button data-rule="${i}" aria-expanded="false" aria-controls="rule-${i}">
+ <span class="dot"></span><b>${esc(label(e.rule))}</b><span class="obs mono">${notice?'Manual review':observation(e)}</span><span class="points">+${esc(e.points)}</span>${icon('chev')}</button>
+ <div id="rule-${i}" class="e-detail" hidden>
+ <strong>${esc(e.points)} risk points${notice?' · Sets a minimum label of CAUTION':''}</strong>
+ ${e.note?`<p>${esc(e.note)}</p>`:''}
+ <dl class="mono">${[['Observed',e.observed],['Rule scale',e.threshold],['Endpoint',e.mint?e.endpoint?.replace(e.mint,'{mint}'):e.endpoint],['Field',e.field],
+ ['Inputs',e.inputs?Object.entries(e.inputs).map(([k,v])=>k+' = '+JSON.stringify(v)).join('\n'):'Raw inputs unavailable in this archive'],
+ ['Fetched',at(e.fetched_at)],['Source update',e.source_updated_at?at(e.source_updated_at):'Unknown']].map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+ ${['volume_to_mcap','liquidity_concentration'].includes(e.rule)?'<p class="small">Ratio × 100 = percentage. Thresholds use the unrounded ratio.</p>':''}
+ <p class="small muted">The endpoint uses the mint shown above. The interval is reported for the whole check. Individual interval effects are unavailable.</p></div></div>`;
+}
+function gaps(d){
+ const a=d.score_interval;
+ return `<details id="gaps" class="subfold"><summary>${icon('branch')}Score interval &amp; gaps (${d.gaps.length})</summary>
+ ${a?`<div class="row mono"><span>Score ${esc(a[0])}</span><span>Adverse case ${esc(a[1])}</span></div>
+ <div aria-hidden="true" class="range"><i style="width:${+a[0]}%"></i><span style="width:${+a[1]-a[0]}%"></span></div>
+ <p>${esc(d.score_interval_note||'Overall sensitivity to selected gaps.')}</p>`:'<p>Interval unavailable.</p>'}
+ <p>Only the overall interval is available. There is no per-gap estimate.</p>
+ ${d.gaps.length?list(d.gaps):'<p>No gaps reported.</p>'}
+ <p class="muted">Optional coverage ${coverage(d)} · ${esc(d.uncertainty?.level)} uncertainty. Coverage counts top 10 and largest holder shares, mint and freeze permissions, pool age and volume relative to market cap. Other gaps can remain.</p>
+ <details><summary>What could change this result?</summary>${list(d.what_would_change_my_mind)}</details></details>`;
+}
+function ledger(d){
+ const adds=firstRules(d), zero=d.evidence.filter(e=>!e.points), notice=zero.filter(e=>e.rule==='public_notice'&&d.manual_review_required);
+ const rest=zero.filter(e=>!notice.includes(e));
+ const color=i=>colors[i%colors.length];
+ return `<section id="ledger"><div class="row"><h2>How the verdict formed</h2><span class="over">${d.evidence.length} rules</span></div>
+ <p class="muted small">Select a rule to trace its points to the source.</p>
+ ${adds.length?`<div class="rail" aria-label="Share of added points">${adds.map((e,i)=>`<button style="--n:${+e.points};--c:${color(i)}" data-segment="${i}" aria-pressed="false" aria-label="${esc(label(e.rule))}, +${+e.points} points" title="${esc(label(e.rule))} +${+e.points}"></button>`).join('')}</div>`:'<p>No risk points were added.</p>'}
+ ${adds.map((e,i)=>rule(e,i,color(i))).join('')}
+ ${notice.map((e,i)=>rule(e,adds.length+i,'var(--amber)')).join('')}
+ ${rest.length?`<details class="subfold"><summary>${icon('layers')}Other rules · ${rest.length} with zero points</summary>
+ ${rest.map((e,i)=>rule(e,i+adds.length+notice.length,'#aebeca')).join('')}</details>`:''}
+ ${gaps(d)}</section>`;
+}
+function bindLedger(d){
+ const rules=[...document.querySelectorAll('[data-rule]')],bars=[...document.querySelectorAll('[data-segment]')];
+ function select(btn){
+  const active=btn.getAttribute('aria-expanded')!=='true';
+  for(const b of rules){
+   b.setAttribute('aria-expanded',active&&b===btn);
+   document.getElementById(b.getAttribute('aria-controls')).hidden=!(active&&b===btn);
+  }
+  for(const b of bars)b.setAttribute('aria-pressed',active&&b.dataset.segment===btn.dataset.rule);
+  const p=btn.querySelector('.points').textContent;
+  $('.rail')?.classList.toggle('picked',active);
+  $('#score-caption').textContent=active?p+' points':'Risk score';
+  $('#score-caption').style.color=active?btn.parentElement.style.getPropertyValue('--c'):'';
+  if(active){
+   const r=btn.getBoundingClientRect();
+   if(r.top<0||r.bottom>innerHeight-135)btn.scrollIntoView({block:'start'});
+  }
+ }
+ rules.forEach(b=>b.onclick=()=>select(b));
+ bars.forEach((b,i)=>b.onclick=()=>{select(rules[i]);rules[i].focus({preventScroll:true})});
+ $('#interval').onclick=()=>{
+  $('#gaps').open=true;$('#gaps summary').focus({preventScroll:true});$('#gaps').scrollIntoView({block:'nearest'});
+ };
+}
+function explain(decision){
+ const reasons={
+  public_notice:'Read the public notice before drafting. It adds no points.',
+  mandatory_evidence_missing:'Wait for the missing evidence before scoring.',
+  source_conflict:'CoinGecko and Solana disagree. Recheck before drafting.',
+  cached_or_replayed_evidence:'A new investigation is required after a cached or replayed report.',
+  upper_bound_or_verdict:'The verdict or upper bound calls for review.',
+  unresolved_checks:'Review the unresolved evidence gaps.',
+  holder_time_unknown:'Check when the holder data was updated.',
+  example_policy_satisfied:'All draft checks passed. A research note may proceed.',
+  use_full_mint:'Confirm the full mint first.',choose_full_mint:'Choose a mint first.'
+ };
+ return (decision?.reasons||[]).map(k=>reasons[k]||readable(k)).join(' ');
+}
+function policy(d){
+ const decision=d.decision||{};
+ const labels={HUMAN_REVIEW:'Human review required',INSUFFICIENT_EVIDENCE:'Evidence required',
+  CONFIRM_MINT:'Confirm the full mint',RESEARCH_READY:'Research only',RETRY_REQUIRED:'Fresh evidence required'};
+ const allowed=decision.allow_research_draft===true&&decision.pause===false;
+ const reasons=explain(decision);
+ return `<div id="policy"><b>${esc(labels[decision.state]||'Decision unavailable')} · ${allowed?'Draft eligible':'Draft paused'}</b>
+ <span>${esc(reasons)}${d.gaps.length?' · '+(d.gaps.length===1?esc(readable(d.gaps[0])):d.gaps.length+' evidence gaps'):''}</span></div>`;
+}
+function nextSteps(d){
+ const link=noticeUrl(d);
+ const path=d.demo?'/api/demo'+(d.demo_case==='refusal'?'?case=refusal':''):'/api/verdict?q='+key(d.mint);
+ return `<section class="panel next" id="next"><h2>Next steps</h2>
+ ${d.public_notice?`<div class="flag"><h3 class="inline">${icon('notice')}CoinGecko public notice</h3>
+ <p>${esc(String(d.public_notice).replace(/<[^>]*>/g,''))}</p>
+ ${link?`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Review original notice ↗</a>`:''}</div>`:
+ `<p class="muted">${d.refused?'Recheck when the required records are available.':d.manual_review_required?'Manual review required. The notice text is unavailable.':'Verify the address and review the evidence gaps before relying on this result.'}</p>`}
+ ${d.demo&&d.refused?`<div class="tools"><a href="/?demo=1">Restore sample pools</a><a href="${tokenURL(bonk)}">Check BONK</a></div>`:''}
+ <details class="subfold"><summary>Research policy &amp; recheck</summary>
+ <p class="small muted">Example caller policy. Only a confirmed mint with a score ceiling below 25, no notice and no unresolved checks can qualify for a research note. A cached result cannot authorize a draft.</p>
+ <p class="small mono">${esc(d.decision?.state)} · pause = ${esc(d.decision?.pause??'unknown')}</p>
+ ${d.demo?'':`<p class="small">Run the local read-only MCP client for two observations. It waits past the server cache lifetime, then checks once and exits.</p>
+ <code>python3 research_client.py ${esc(d.mint)}</code>`}
+ </details>
+ <div class="actiongroup"><button class="btn" id="recheck">${icon('refresh')}${d.demo?'Replay':'Recheck mint'}</button>
+ <button class="ghost" id="copy">${icon('copy')}Copy conclusion</button></div>
+ ${d.demo||d.replay?'':`<button class="ghost" id="watch-report" data-mint="${esc(d.mint)}">${icon('clock')}View or watch this mint</button>`}
+ <nav aria-label="Report actions">${d.solana_rpc?'<a href="#rpc-check">RPC comparison</a>':''}${d.demo?'':solscan(d.mint)}<a href="#wallet">Wallet triage</a><a href="#api">API &amp; MCP</a>
+ <a href="${path}">JSON</a><a href="#trace">Agent trace</a>${d.refused?'':'<a href="#size-panel">Sell size</a>'}<a href="#stories">Examples</a></nav>
+ </section>`;
+}
+function refused(d){
+ const gate=(ic,c,title,desc)=>`<div class="gate"><span class="mark ${c}">${icon(ic)}</span><div><h3 class="${c}">${esc(title)}</h3><p class="muted small">${esc(desc)}</p></div></div>`;
+ return `<article class="panel stop">${identity(d)}<h2>Score withheld</h2>
+ <div class="over gold">INSUFFICIENT_EVIDENCE</div>
+ <p class="reason">Required evidence is missing or invalid. TailCheck can’t issue a score or an interval.</p>
+ ${policy(d)}
+ <div id="ledger">${d.missing_mandatory.map(title=>gate('stop','gold',title,'Required for scoring · missing or invalid')).join('')}
+ ${gate('layers','muted','Optional rules skipped','No risk points were calculated.')}</div>
+ <section id="gaps" class="flag"><h3>What would allow scoring?</h3>${list(d.what_would_change_my_mind)}
+ ${d.gaps.length?`<p>Evidence gaps · ${esc(d.gaps.join(' / '))}</p>`:''}</section>
+ <p class="small muted mono">${esc(d.rules_version)}</p></article>`;
+}
+function snapshot(d,v){
+ const rows=pairs=>`<dl class="list">${pairs.map(([name,value])=>`<dt>${name}</dt><dd>${value}</dd>`).join('')}</dl>`;
+ const percent=k=>v(k)!=null?esc(v(k))+'%':'—';
+ return `<section class="panel"><div class="row"><h2>Token snapshot</h2><span class="over">${d.demo?'Synthetic':'USD'}</span></div>
+ ${rows([['Price',usd(v('price_usd'))],['DEX reserves',usd(v('total_reserve_in_usd'))],['Market cap',usd(v('market_cap_usd'))],['FDV',usd(v('fdv_usd'))],['24h volume',usd(v('volume_h24_usd'))],['Volume / cap',v('volume_to_mcap')==null?'—':(v('volume_to_mcap')*100).toFixed(4)+'%'],['CoinGecko rank',esc(v('coingecko_market_cap_rank'))],['GT score',v('gt_score')?.toFixed(1)??'—']])}</section>
+ <section class="panel" id="authority"><h2>Holders &amp; permissions</h2>
+ ${rows([['Mint authority',authority(v('mint_authority'))],['Freeze authority',authority(v('freeze_authority'))],['Honeypot flag',esc(v('is_honeypot')??'Unverified')],['Holders',esc(v('holder_count')?.toLocaleString('en-US'))],['Largest holder',percent('top_1_holder_pct')],['Top 10',percent('top_10_holder_pct')],['Developer',percent('developer_holding_pct')],['Oldest pool (days)',esc(v('oldest_pool_age_days'))],['Pools on page 1',esc(v('pools_on_page_1'))]])}
+ <p class="small muted">Shares can include exchanges and pools. Unknown permissions don’t establish safety.</p></section>`;
+}
+function detail(d,v){
+ const reserve=v('deepest_pool_reserve_usd');
+ return `<section class="panel" id="size-panel">
+ <h2>Sell size vs. pool reserve</h2><label for="size" class="muted small">Hypothetical sale in USD</label>
+ <input id="size" type="number" min="0" step="any" inputmode="decimal" value="1000">
+ <output id="ratio" for="size" aria-live="polite"></output>
+ <p>${reserve>0?'Largest reserve on page 1 · '+esc(d.pools[0]?.name)+' · '+usd(reserve):'No positive pool reserve on page 1.'}</p>
+ <p class="small muted">Sale amount divided by reported reserve. This ratio does not estimate executable depth, slippage or proceeds.</p></section>`;
+}
+function render(d){
+ const v=k=>d.metrics[k]?.value;
+ const tone=d.verdict==='LOWER_RISK'?'mint':d.verdict==='CAUTION'?'amber':'red';
+ const mark=d.verdict==='LOWER_RISK'?'scan':'notice';
+ const scored=()=>`<article class="panel">
+ ${identity(d)}
+ <section class="risk">${dial(d)}<div>
+ <h2 class="verdict">${icon(mark)}${esc(readable(d.verdict))}</h2>
+ <p class="reason">${esc(reason(d))}${d.manual_review_required?'<a class="notice-jump" href="#next">Read notice ↓</a>':''}</p>
+ <button class="sensitivity" id="interval" aria-controls="gaps"><b>${esc(interval(d))}</b> Score interval ${icon('chev')}</button>
+ </div></section>
+ ${d.solana_rpc?.conflicts?.length?'<p class="warn">RPC disagrees with CoinGecko. <a href="#rpc-check">Review differences</a>. RPC is unscored.</p>':''}
+ ${policy(d)}
+ ${ledger(d)}
+ <p class="muted small">Higher scores mean more risk signals. ${esc(d.rules_version)}</p>
+ </article>`;
+ $('#out').innerHTML=`<div id="verdict" style="--tone:var(--${tone})">
+ ${d.replay?`<div class="demo-tag">Historical replay · ${esc(at(d.as_of))} · no live lookup</div>`:''}
+ ${d.demo?`<div class="demo-tag"><b>SYNTHETIC OFFLINE EXAMPLE</b> · ${d.refused?'Pool records removed.':'Fictional token and market.'} No live data.</div>`:''}
+ <div class="layout"><div class="primary">${d.refused?refused(d):scored()}${d.refused?'':detail(d,v)}</div>
+ <aside>${nextSteps(d)}${d.refused?'':snapshot(d,v)}</aside></div>
+ ${d.solana_rpc?`<section class="panel" id="rpc-check"><h2>Solana RPC · unscored</h2>${rpcPanel(d.solana_rpc)}</section>`:''}
+ <div class="row small muted"><span class="mono">${esc(d.mint)}</span><a href="#q">Check another token ↑</a></div><br>
+ ${d.refused?'':`<details id="pools" class="panel fold"><summary>${icon('layers')}Solana pools · ${d.pools.length} shown</summary>
+ <p class="muted small">First page by reserve. A dash means no measurement. ${d.demo?'Synthetic example.':credit}</p>
+ <div class="wrap" tabindex="0" role="region" aria-label="Scrollable pool data"><table>
+ <tr><th>DEX / pair</th><th class="r">Reserve</th><th class="r">24h vol</th><th>5m</th><th>1h</th><th>24h</th><th>Created</th></tr>
+ ${d.pools.map(p=>`<tr><td>${esc(p.dex)} · ${esc(p.name)}<div class="mono muted">${esc(p.address)}</div></td>
+ <td class="r">${usd(p.reserve_in_usd)}</td><td class="r">${usd(p.volume_usd?.h24)}</td>
+ <td>${pct(p.price_change_percentage?.m5)}</td><td>${pct(p.price_change_percentage?.h1)}</td><td>${pct(p.price_change_percentage?.h24)}</td>
+ <td class="small">${esc(at(p.pool_created_at))}</td></tr>`).join('')}</table></div></details>`}
+ <details class="panel fold" id="trace"><summary>${icon('api')}Agent trace · ${d.tools_called.length} calls</summary>
+ <ol>${d.report.plan.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
+ ${d.tools_called.length?`<div class="wrap" tabindex="0"><table><tr><th>Endpoint</th><th>Status</th><th class="r">ms</th></tr>
+ ${d.tools_called.map(c=>`<tr><td class="mono">${esc(c.endpoint)}</td><td>${esc(c.status)}</td><td class="r">${esc(c.ms)}</td></tr>`).join('')}</table></div>`:'<p>Offline replay · no tools called.</p>'}
+ <p class="mono muted">Snapshot SHA-256 · ${esc(d.snapshot_sha256)}</p></details></div>`;
+ $('#copy').onclick=()=>copyText(conclusion(d)+(noticeUrl(d)?'\n'+noticeUrl(d):''),'Conclusion copied');
+ $('#recheck').onclick=()=>d.demo?load('demo',d.demo_case):load('token',d.mint);
+ if(!d.demo)apiExample(d.mint);
+ if(!d.refused){
+  bindLedger(d);
+  const size=$('#size');
+  size.oninput=()=>$('#ratio').textContent=ratio(size.value,v('deepest_pool_reserve_usd'));
+  size.oninput();
+ }
+}
+
+
+function choose(d,q){
+ $('#out').innerHTML=`<section class="panel choices">
+ <div class="row"><span class="over gold inline">${icon('branch')}409 · Ambiguous ticker</span><span class="small muted">${credit}</span></div>
+ <h2>Which ${esc(q)} do you mean?</h2>
+ <p class="muted">${d.replay?'Historical search · 14 Dec 2026 UTC. ':''}${d.candidates.length} possible Solana mint${d.candidates.length===1?'':'s'}. Verify the full address before scoring. ${d.truncated?'Only the first eight matches were checked. More may exist.':''}</p>
+ <div class="matches">${d.candidates.map(c=>`<article class="match">
+ <div><div class="flex">${avatar(c.mint)}<div><h3>${esc(c.name)} · ${esc(c.symbol)}</h3>
+ <div class="small muted">${esc(c.id)} · Market cap rank ${esc(c.market_cap_rank)}</div></div></div>
+ <div class="address mono flex">${esc(c.mint)} ${mintCopy(c.mint)}</div></div>
+ <div class="tools">${solscan(c.mint)}<a class="ghost" href="${tokenURL(c.mint)}">Check this mint ${icon('arrow')}</a></div></article>`).join('')}</div></section>`;
+}
+let busy=false,activeQuery=location.search;
+const sections=['#ledger','#trace','#pools','#authority','#rpc-check','#patrol','#size-panel','#gaps','#verdict','#stories','#wallet','#api','#next','#market-panel'];
+function jump(hash){
+ const element=sections.includes(hash)&&$(hash);
+ if(!element||element.hidden)return false;
+ if(element.tagName==='DETAILS')element.open=true;
+ element.tabIndex=-1;element.focus({preventScroll:true});element.scrollIntoView();return true;
+}
+window.addEventListener('popstate',()=>{if(location.search!==activeQuery)location.reload()});
+window.addEventListener('hashchange',()=>jump(location.hash));
+async function load(kind,value='',mode='',anchor=''){
  if(busy)return;
- const wallet=kind==='wallet',demo=kind==='demo';
- if(!demo&&!value){$(wallet?'#wallet-address':'#q').focus();return}
+ const wallet=kind==='wallet',demo=kind==='demo',variant=demo&&value==='refusal';
+ const input=$(wallet?'#wallet-address':'#q');
+ if(!demo&&!value){input.focus();return}
+ if(!demo)input.value=value;
+ if(!demo&&!wallet)$('#mode').value=mode;
  const query=wallet?'address='+key(value):'q='+key(value)+(mode==='ticker'?'&mode=ticker':'');
- const variant=demo&&value==='refusal';
  const request=demo?'/api/demo'+(variant?'?case=refusal':''):wallet?'/api/wallet?'+query:'/api/verdict?'+query;
  const url=demo?'/?demo=1'+(variant?'&case=refusal':''):wallet?'/?wallet='+key(value):'/?'+query+'&auto=1';
- const target=['#ledger','#trace','#pools','#authority','#size-panel','#gaps','#verdict','#stories','#wallet','#api'].includes(anchor)?anchor:'';
- history.replaceState(null,'',url+target);
- activeQuery=location.search;
+ const target=sections.includes(anchor)?anchor:'';
+ history.replaceState(null,'',url+target);activeQuery=location.search;
  busy=true;
- document.body.classList.add('active');
- document.body.classList.add('pending');
- const controls=document.querySelectorAll('form input,form button,form select');
+ document.body.classList.add('active','pending');
+ const controls=document.querySelectorAll('#f :is(input,select,button),#wallet-form :is(input,button)');
  controls.forEach(el=>el.disabled=true);
+ $('.marketLink').hidden=demo;$('#market-panel').hidden=demo;
+ $('#feedback').textContent='';apiExample();
  const out=$('#out'),controller=new AbortController(),start=Date.now();
- let timedOut=false;
- const phase=demo?'Running the synthetic replay':wallet?'Reading balances and checking holdings':'Resolving the mint and checking CoinGecko evidence';
- out.innerHTML=`<section class="panel"><h2 role="status">${phase}…</h2>
-  <progress aria-label="Checking evidence"></progress><div class="row"><span id="elapsed">Waiting for a response…</span>
-  <button id="cancel" class="ghost">Cancel</button></div></section>`;
+ let timedOut=false,failed=false,status=0;
+ const phase=demo?'Running the synthetic replay':wallet?'Reading public holdings':'Checking CoinGecko evidence';
+ out.innerHTML=`<section class="panel"><div class="row"><h2 role="status">${phase}…</h2><button id="cancel" class="ghost">Cancel</button></div>
+ <progress aria-label="${phase}"></progress><span class="muted" id="elapsed">Waiting for a response…</span>
+ <div class="skeleton"></div><div class="skeleton" style="width:65%"></div></section>`;
  $('#cancel').onclick=()=>controller.abort();
- $('#cancel').focus({preventScroll:true});
- out.scrollIntoView({block:'nearest'});
+ $('#cancel').focus({preventScroll:true});window.scrollTo(0,0);
  const elapsed=$('#elapsed'),timer=setInterval(()=>{
   const seconds=Math.floor((Date.now()-start)/1000);
   elapsed.textContent=seconds+'s elapsed · '+(seconds<8?'Waiting for a response…':'Still waiting. You can cancel.');
  },1000);
  const timeout=setTimeout(()=>{timedOut=true;controller.abort()},45000);
  try{
-  const r=await fetch(request,{signal:controller.signal}),d=await r.json();
-  if(!wallet&&!demo&&r.status===409){choose(d,value)}
+  const r=await fetch(request,{signal:controller.signal});status=r.status;
+  const d=await r.json().catch(()=>null);
+  if(controller.signal.aborted)throw Error();
+  if(!wallet&&!demo&&status===409&&d?.candidates?.length){choose(d,value)}
   else{
-   if(!r.ok)throw new Error(({404:'No matching Solana record was found. Check the address or try another mint.',
+   if(!r.ok)throw Error(({404:'No matching Solana record. Check the spelling or paste the full address.',
     429:'Too many requests. Wait a few minutes before retrying.',
     502:'CoinGecko could not return usable evidence. Try again later.',
-    503:'Live data is unavailable on this server.'})[r.status]||d.error||'Request failed.');
-   if(Boolean(d.demo)!==demo||wallet&&d.address!==value||demo&&d.demo_case!==(variant?'refusal':'sample'))
-    throw new Error('The response did not match this request.');
-   if(wallet)renderWallet(d);else render(d);
+    503:d?.error||'This server has no live data available.'})[status]||d?.error||'Request failed.');
+   if(!d||Boolean(d.demo)!==demo||wallet&&d.address!==value||demo&&d.demo_case!==(variant?'refusal':'sample')||
+    !demo&&!wallet&&!mode&&validMint(value)&&d.mint!==value)
+    throw Error('The response did not match this request.');
+   if(wallet)renderWallet(d);
+   else{
+    if(!d.refused&&(d.risk_score==null||measuredPercent(d.risk_score)==null))throw Error('No usable score returned.');
+    render(d);
+   }
   }
  }catch(e){
-  const message=controller.signal.aborted?(timedOut?'The request took longer than 45 seconds. Please try again.':'Request cancelled.'):e.message;
-  out.innerHTML=`<section class="panel"><h2>${demo?'Replay unavailable':'Lookup incomplete · no verdict'}</h2>
-  <p>${esc(message)}</p><a href="${wallet?'#wallet':'#q'}">Try again</a> · <a href="/?demo=1">Open synthetic example</a></section>`;
+  failed=true;
+  const cancelled=controller.signal.aborted;
+  const title=cancelled?(timedOut?'Check timed out':'Check cancelled'):status===404?'Record not found':status===502?'Evidence unavailable':demo?'Replay unavailable':'Lookup incomplete';
+  const message=cancelled?(timedOut?'The request took longer than 45 seconds.':'No verdict was issued.'):e instanceof TypeError?'Could not read the data. Check your connection or try again.':e.message;
+  out.innerHTML=`<section class="panel"><span class="over gold">${!cancelled&&status>=400?'HTTP '+status+' · ':''}No verdict</span>
+  <h2 style="margin-top:10px">${title}</h2><p role="alert">${esc(message)}</p><div class="tools"><button class="ghost" id="retry">Retry</button><a href="${wallet?'#wallet':'#q'}">Edit input</a>
+  <a href="/?demo=1&case=refusal">Synthetic refusal</a><a href="${tokenURL(bonk)}">Try BONK</a></div></section>`;
+  $('#retry').onclick=()=>load(kind,value,mode,anchor);
  }finally{
   clearInterval(timer);clearTimeout(timeout);
   controls.forEach(el=>el.disabled=false);busy=false;
   document.body.classList.remove('pending');
-  const focus=(target&&$(target))||out;
-  if(focus.id==='api')focus.open=true;
-  focus.tabIndex=-1;focus.focus({preventScroll:true});
-  if(focus===out&&window.innerWidth>800)window.scrollTo(0,0);
-  else focus.scrollIntoView({block:'start'});
+  if(failed||!jump(target)){out.focus({preventScroll:true});window.scrollTo(0,0)}
  }
 }
 $('#f').onsubmit=e=>{e.preventDefault();load('token',$('#q').value.trim(),$('#mode').value)};
 $('#wallet-form').onsubmit=e=>{e.preventDefault();load('wallet',$('#wallet-address').value.trim())};
-document.addEventListener('click',event=>{
- if(busy&&event.target.closest('a[href^="/?"]'))event.preventDefault();
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a');
+ if(!a)return;
+ const href=a.getAttribute('href');
+ if(busy&&href.startsWith('/?'))e.preventDefault();
+ if(sections.includes(href)&&location.hash===href)jump(href);
 });
 const p=new URLSearchParams(location.search);
 const offline=p.get('demo')==='1'||p.get('fixture')==='1';
-if(offline){
- $('#market-panel').hidden=true;
- load('demo',p.get('case'),'',location.hash);
-}else if(p.get('wallet')){
- $('#wallet-address').value=p.get('wallet');load('wallet',p.get('wallet'),'',location.hash);
-}else if(p.get('q')){
+if(offline)load('demo',p.get('case'),'',location.hash);
+else if(p.get('wallet'))load('wallet',p.get('wallet'),'',location.hash);
+else if(p.get('q')){
  $('#q').value=p.get('q');$('#mode').value=p.get('mode')==='ticker'?'ticker':'';
  if(p.get('auto')==='1')load('token',p.get('q'),$('#mode').value,location.hash);
 }
-function openApi(){if(location.hash==='#api')$('#api').open=true}
-window.addEventListener('hashchange',openApi);openApi();
+if(!busy)jump(location.hash);
 let marketsLoaded=false;
 $('#market-panel').ontoggle=async()=>{
- if(!$('#market-panel').open||marketsLoaded||offline)return;
+ if(!$('#market-panel').open||marketsLoaded||$("#market-panel").hidden)return;
  marketsLoaded=true;
  $('#markets').textContent='Loading CoinGecko markets…';
  try{
@@ -461,5 +939,5 @@ $('#market-panel').ontoggle=async()=>{
  }
 };
 </script>
-</body>
-</html>
+<script src="/static/patrol.js"></script>
+</body></html>
