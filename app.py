@@ -20,6 +20,11 @@ from coingecko import Ambiguous, Client, NotFound, UpstreamError, is_mint
 from engine import RULES_VERSION, _f, evaluate, pool_reserve, snapshot_hash
 from solana_rpc import cross_check
 from decision import decide
+import alerts
+import anchor
+import draft
+import hooks
+from market import MAX_USD, amount_usd, preflight, structure
 from watchlist import Store, WatchError, bounded
 
 ROOT = Path(__file__).parent
@@ -28,6 +33,8 @@ CACHE_TTL = int(os.environ.get("CACHE_TTL_SECONDS", "300"))
 HITS = defaultdict(deque)  # per-IP verdict and wallet calls, protects the API quota
 RATE = int(os.environ.get("RATE_LIMIT_PER_5MIN", "30"))
 WATCH_HITS = deque()
+DRAFT_HITS = deque()
+HOOK_HITS = deque()
 WATCH_RATE = bounded("WATCH_WRITES_PER_5MIN", 8, 1, 100)
 WATCH_GLOBAL_RATE = bounded("WATCH_GLOBAL_WRITES_PER_5MIN", 30, 1, 500)
 MAJOR_MINTS = {  # wrapped SOL, native SOL, USDC, USDT, as used by Weekbook
@@ -102,6 +109,7 @@ def investigate(query, client=None, *, ticker_only=False, with_rpc=True):
             "disclaimer": "Verdict and risk score are TailCheck's own rules, not CoinGecko "
                           "fields or ratings. Not financial advice. Read-only."}
 
+    response["market_structure"] = structure(snap["pools"], snap["fetched"].get("pools"))
     response["decision"] = decide(response)
     return response
 
@@ -154,8 +162,47 @@ def wallet_triage(address, client=None):
                 "TailCheck calculates verdicts with its own rules, independently of CoinGecko ratings."]}
 
 
+def patrol_candidates(address, client=None):
+    """One explicit import, independent of the heavier top-three wallet triage."""
+    client = client or Client(timeout=6)
+    ranked = {}
+    scanned = duplicates = excluded = 0
+    total = None
+    for page in range(1, 4):
+        rows, source = client.wallet_balances(address, page=page)
+        reported = source.get("total_holdings")
+        if len(rows) > 100 or (reported is not None and (
+                type(reported) is not int or reported < scanned + len(rows)
+                or total is not None and reported != total)):
+            raise UpstreamError(502, "wallet balances", "(inconsistent pagination)")
+        total = reported if reported is not None else total
+        scanned += len(rows)
+        for row in rows:
+            mint, amount = row.get("address"), _f(row.get("balance"))
+            value, price = _f(row.get("value_usd")), _f(row.get("price_usd"))
+            if (not is_mint(mint) or mint in MAJOR_MINTS or row.get("network", "solana") != "solana"
+                    or not amount or amount <= 0 or value is not None and value < 0):
+                excluded += 1
+                continue
+            if not value:
+                value = _f(amount * price) if price and price > 0 else None
+            if value is None:
+                excluded += 1
+                continue
+            if mint in ranked:
+                duplicates += 1
+            ranked[mint] = max(value, ranked.get(mint, 0))
+        if len(rows) < 100 or scanned == total:
+            break
+    remaining = max(0, total - scanned) if total is not None else (None if scanned == 300 else 0)
+    return {"mints": sorted(ranked, key=ranked.get, reverse=True),
+            "as_of": source["fetched_at"], "pages": page, "scanned": scanned,
+            "scan_limit": 300, "excluded_rows": excluded, "duplicates": duplicates,
+            "total_holdings": total, "unscanned_count": remaining}
+
+
 LLMS = """# TailCheck Agent
-Read-only Solana token due-diligence agent powered by CoinGecko API data.
+Solana token due diligence powered by CoinGecko API data. No trade execution.
 GET /api/verdict?q=<solana-mint|ticker|coingecko-id>
   Optional mode=ticker checks the first eight exact symbol matches, even if q is also a coin ID.
   -> JSON: mint, verdict (LOWER_RISK|CAUTION|HIGH_RISK|SEVERE_RISK|INSUFFICIENT_EVIDENCE),
@@ -176,10 +223,24 @@ GET /api/wallet?address=<base58-solana-address>
      Per-mint lookup failures appear in verdicts[].gaps. Read-only, no signature.
   200 with empty holdings when CoinGecko reports an empty balance list.
   400 = invalid Solana address. 404/502/503 = upstream. 429 = rate limit.
+GET /api/preflight?mint=<full-mint>&amount_usd=<positive-USD>
+  -> Verdict with research-only decision.pause, impact.estimate_pct (nullable),
+     market_structure and spread_warning (null with fewer than two usable prices).
+     Same cache as mint verdicts. Never a quote. No trading permission.
+POST /api/draft JSON {mint, wallet (public), amount_atomic (positive u64 decimal string)}
+  Uncached check costs 3. Only a fresh RESEARCH_READY decision with pause=false can send
+  the public taker, sell mint and exact amount to Jupiter V2 for a USDC order. No automatic retry.
+  paused = see decision.reasons, no order. simulated / simulation_failed = inspect simulation.err,
+  logs and unitsConsumed. unknown = no verified result. Base64 unsigned transaction may expire.
+  Mainnet simulateTransaction with sigVerify=false. No wallet connection, signing, execution or broadcast.
+GET /api/alerts   GET /api/alerts.rss
+  Recorded non-synthetic changes and errors. Optional mint, limit (1..60), before (next_before).
+  JSON total covers all matching events across pages.
 GET /api/demo   GET /api/demo?case=refusal
   Synthetic offline examples. The refusal case removes all pools before evaluation.
 GET /api/watchlist
   Shared public mints, last_run (null until first patrol), interval and write availability.
+  Default capacity 10. Use the server's returned limit for the deployed capacity.
 GET /api/changes?mint=<full-mint>[&before=<window>&limit=30]
   Newest first. Includes baseline, change, no_change and error, plus next_before.
   no_change compares report fields only. Source clocks may be unknown or unchanged.
@@ -256,6 +317,50 @@ OPENAPI["paths"]["/api/changes"] = {"get": {
                   "503": {"description": "Watch storage unavailable"}}}}
 
 
+OPENAPI["paths"]["/api/preflight"] = {"get": {
+    "summary": "Read-only research decision and unscored constant-product impact estimate",
+    "parameters": [MINT_PARAM, {"name": "amount_usd", "in": "query", "required": True,
+                                "schema": {"type": "number", "exclusiveMinimum": True,
+                                           "minimum": 0, "maximum": MAX_USD}}],
+    "responses": {**OPENAPI["paths"]["/api/verdict"]["get"]["responses"],
+                  "200": {"description": "Verdict including refusal, decision.pause, amount_usd, impact "
+                          "(estimate_pct or null, model), market_structure, nullable spread_warning. No quote."}}}}
+OPENAPI["paths"]["/api/watchlist/wallet"] = {"post": {
+    "summary": "Add priced non-major mints from up to 300 wallet rows to the public patrol",
+    "requestBody": {"required": True, "content": {"application/json": {"schema": {
+        "type": "object", "required": ["address"], "additionalProperties": False,
+        "properties": {"address": MINT_PARAM["schema"]}}}}},
+    "responses": {**WATCH_RESPONSES, "200": {"description": "added, already_watched, truncated_count, "
+                  "truncated, limit, scan_limit, scanned and unscanned_count (null if unknown)"},
+                  "502": {"description": "Wallet lookup failed before enrollment"}}}}
+for path in ("/api/alerts", "/api/alerts.rss"):
+    OPENAPI["paths"][path] = {"get": {
+        "summary": "Recorded non-synthetic changes and errors, newest first",
+        "parameters": [{**MINT_PARAM, "required": False}, {"name": "before", "in": "query",
+            "schema": {"type": "string"}, "description": "next_before from JSON feed"},
+            {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 60}}],
+        "responses": {"200": {"description": "RSS 2.0" if path.endswith("rss") else "JSON Feed with total, items and next_before"},
+                      "400": {"description": "Invalid filter or cursor"}, "429": {"description": "Feed limit"},
+                      "503": {"description": "Watch storage unavailable"}}}}
+
+
+OPENAPI["paths"]["/api/draft"] = {"post": {
+    "summary": "Fresh evidence gate, unsigned Jupiter V2 order to USDC and mainnet simulation only",
+    "requestBody": {"required": True, "content": {"application/json": {"schema": {
+        "type": "object", "required": ["mint", "wallet", "amount_atomic"], "additionalProperties": False,
+        "properties": {"mint": MINT_PARAM["schema"], "wallet": MINT_PARAM["schema"],
+                       "amount_atomic": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$",
+                                         "description": "Exact positive u64 decimal digits"}}}}}},
+    "responses": {"400": {"description": "Invalid mint, public wallet or exact u64 amount"},
+        "403": {"description": "Cross-site request"}, "413": WATCH_RESPONSES["413"],
+        "415": WATCH_RESPONSES["415"], "429": {"description": "Draft or investigation budget reached"},
+        "404": {"description": "Mint unavailable"}, "502": {"description": "Fresh evidence unavailable"},
+        "503": {"description": "Provider or configuration unavailable"},
+        "200": {"description": "paused (decision.reasons), simulated, simulation_failed or unknown. "
+                "Only a fresh RESEARCH_READY decision with pause=false permits a quote, unsigned base64 transaction, requestId and "
+                "simulation (sigVerify=false, err, logs, unitsConsumed, slot). No execution."}}}}
+
+
 def offline_demo(case="sample"):
     snap = json.loads((ROOT / "fixtures/sample_snapshot.json").read_text())
     if case == "refusal":
@@ -272,6 +377,7 @@ def offline_demo(case="sample"):
             "report": {"summary": f"Synthetic example. {change} No live CoinGecko calls.",
                        "plan": ["Load the synthetic fixture.", change, "Run the rules at the frozen time."]}}
 
+    response["market_structure"] = structure(snap["pools"], snap["fetched"].get("pools"))
     response["decision"] = decide(response)
     return response
 
@@ -283,10 +389,10 @@ class H(BaseHTTPRequestHandler):
     def send_body(self, code, body, ctype="application/json"):
         b = body if isinstance(body, bytes) else body.encode()
         self.send_response(code)
-        self.send_header("Content-Type", ctype + "; charset=utf-8")
+        self.send_header("Content-Type", ctype if ctype == "image/png" else ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("X-Content-Type-Options", "nosniff")
-        if urlparse(self.path).path in ("/api/watchlist", "/api/changes"):
+        if urlparse(self.path).path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store")
             if code == 429:
                 self.send_header("Retry-After", "300")
@@ -294,18 +400,18 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def json(self, code, obj):
-        if urlparse(self.path).path == "/api/verdict" and (code != 200 or "decision" in obj):
+        if urlparse(self.path).path in ("/api/verdict", "/api/preflight") and (code != 200 or "decision" in obj):
             obj = {**obj, "decision": decide(obj, code),
                    "cache_ttl_seconds": max(0, CACHE_TTL), "served_at": now_iso()}
         self.send_body(code, json.dumps(obj))
 
-    def rate_ok(self, cost=1):
+    def rate_ok(self, cost=1, *, feed=False):
         ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0]
         with LOCK:
-            q, t = HITS[ip], time.time()
+            q, t = HITS[("feed", ip) if feed else ip], time.time()
             while q and q[0] < t - 300:
                 q.popleft()
-            if len(q) + cost > RATE:
+            if len(q) + cost > (60 if feed else RATE):
                 return False
             q.extend([t] * cost)
             return True
@@ -317,18 +423,25 @@ class H(BaseHTTPRequestHandler):
                 return hit[1], True
         val = fn()
         with LOCK:
-            CACHE[key] = (time.time(), val)
+            now = time.time()
+            for old in [k for k, (t, _) in CACHE.items() if now - t >= CACHE_TTL]:
+                del CACHE[old]
+            if len(CACHE) >= 512:
+                CACHE.pop(next(iter(CACHE)))
+            CACHE[key] = (now, val)
         return val, False
 
-    def guard_write(self):
+    def guard_write(self, *, bucket=None, peer_limit=None, total_limit=None):
         # Bound the entire queue. Never key a write allowance on an untrusted forwarding header.
         peer, tick = self.client_address[0], time.monotonic()
+        bucket = WATCH_HITS if bucket is None else bucket
         with LOCK:
-            while WATCH_HITS and WATCH_HITS[0][0] <= tick - 300:
-                WATCH_HITS.popleft()
-            if len(WATCH_HITS) >= WATCH_GLOBAL_RATE or sum(ip == peer for _, ip in WATCH_HITS) >= WATCH_RATE:
-                raise WatchError(429, "Shared list write limit reached. Try again in five minutes.")
-            WATCH_HITS.append((tick, peer))
+            while bucket and bucket[0][0] <= tick - 300:
+                bucket.popleft()
+            if (len(bucket) >= (total_limit or WATCH_GLOBAL_RATE)
+                    or sum(ip == peer for _, ip in bucket) >= (peer_limit or WATCH_RATE)):
+                raise WatchError(429, "Write limit reached. Try again in five minutes.")
+            bucket.append((tick, peer))
         origin, host = self.headers.get("Origin"), self.headers.get("Host")
         if (self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
                 or origin is not None and origin not in (f"http://{host}", f"https://{host}")):
@@ -347,13 +460,24 @@ class H(BaseHTTPRequestHandler):
                 raise WatchError(400, "Repeated parameters are not accepted.")
             query = {k: v[0] for k, v in params.items()}
             if self.command == "GET":
+                if u.path in ("/api/alerts", "/api/alerts.rss"):
+                    if set(query) - {"mint", "before", "limit"}:
+                        raise WatchError(400, "Unknown feed parameter.")
+                    if not self.rate_ok(feed=True):
+                        raise WatchError(429, "Feed request limit reached.")
+                    page = Store().alerts(query.get("mint"), query.get("before"), int(query.get("limit", 30)))
+                    data = alerts.feed(page, query)
+                    if u.path.endswith(".rss"):
+                        return self.send_body(200, alerts.rss(data), "application/rss+xml")
+                    return self.json(200, data)
                 if u.path == "/api/watchlist":
                     return self.json(200, Store().read())
                 if set(query) - {"mint", "before", "limit"}:
                     raise WatchError(400, "Unknown history parameter.")
                 before = int(query["before"]) if "before" in query else None
                 return self.json(200, Store().history(query.get("mint"), before, int(query.get("limit", 30))))
-            if u.path != "/api/watchlist":
+            wallet = u.path == "/api/watchlist/wallet" and self.command == "POST"
+            if not wallet and u.path != "/api/watchlist":
                 return self.json(404, {"error": "not found"})
             size = self.guard_write()
             if self.command == "DELETE":
@@ -367,10 +491,27 @@ class H(BaseHTTPRequestHandler):
             # Reject a duplicate "mint" instead of silently choosing the last address.
             body = json.loads(raw.decode("utf-8"),
                               object_pairs_hook=lambda pairs: dict(pairs) if len(pairs) == 1 else None)
-            if len(raw) != size or query or not isinstance(body, dict) or set(body) != {"mint"}:
-                raise WatchError(400, "Send a JSON object containing only mint.")
+            field = "address" if wallet else "mint"
+            if len(raw) != size or query or not isinstance(body, dict) or set(body) != {field}:
+                raise WatchError(400, f"Send a JSON object containing only {field}.")
+            if wallet:
+                address = body["address"]
+                if not is_mint(address):
+                    raise WatchError(400, "Enter a complete Solana wallet address.")
+                store = Store()
+                if not store.writable:
+                    raise WatchError(403, "The shared list is currently read-only.")
+                if not self.rate_ok(cost=3):
+                    raise WatchError(429, "Wallet lookup limit reached.")
+                scan, hit = self.cached(("scan", address), lambda: patrol_candidates(address))
+                result = store.enroll(scan["mints"])
+                return self.json(200, {**{k: v for k, v in scan.items() if k != "mints"},
+                                       **result, "cached": hit})
             result = Store().edit(body["mint"])
             return self.json(201 if result["added"] else 200, result)
+        except UpstreamError as exc:
+            return self.json(503 if exc.status == 503 else 502,
+                             {"error": "CoinGecko wallet lookup unavailable. No mints added."})
         except WatchError as exc:
             return self.json(exc.status, {"error": str(exc)})
         except (ValueError, RecursionError, TimeoutError):
@@ -378,8 +519,71 @@ class H(BaseHTTPRequestHandler):
         except (sqlite3.Error, OSError):
             return self.json(503, {"error": "Watch storage unavailable. Refresh to check its state."})
 
+    def read_object(self, u, bucket, peer_limit, total_limit):
+        size = self.guard_write(bucket=bucket, peer_limit=peer_limit, total_limit=total_limit)
+        if self.headers.get_content_type() != "application/json":
+            raise WatchError(415, "Send application/json.")
+        if u.query or u.params or u.fragment or not size:
+            raise ValueError()
+        self.connection.settimeout(5)
+        raw = self.rfile.read(size)
+
+        def unique(pairs):
+            if len(dict(pairs)) != len(pairs):
+                raise ValueError()
+            return dict(pairs)
+
+        body = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+        if len(raw) != size or not isinstance(body, dict):
+            raise ValueError()
+        return body
+
+    def make_draft(self, u):
+        try:
+            body = self.read_object(u, DRAFT_HITS, 10, 30)
+            if not draft.valid(body):
+                raise ValueError()
+            if not self.rate_ok(cost=3):
+                raise WatchError(429, "Fresh check limit reached. Try again in five minutes.")
+            result = draft.prepare(body, lambda m: investigate(m, Client(timeout=7)))
+            return self.json(200, result)
+        except WatchError as exc:
+            code, message = exc.status, str(exc)
+        except (ValueError, RecursionError, TimeoutError):
+            code, message = 400, "Use a full sell mint, public wallet and positive atomic amount as digits."
+        except NotFound:
+            code, message = 404, "Mint unavailable."
+        except UpstreamError as exc:
+            code = 503 if exc.status == 503 else 502
+            message = "Fresh CoinGecko evidence unavailable."
+        except Exception:
+            code, message = 503, "Fresh check unavailable."
+        return self.json(code, {"status": "unknown", "error": message, "decision": decide({}, code)})
+
+    def webhook(self,u):
+        if not hooks.allowed():
+            return self.json(404, {"error":"not found"})
+        try:
+            data = self.read_object(u, HOOK_HITS, 8, 20)
+            if (not alerts.PUBLIC_URL.startswith("https://") or self.headers.get_all("Origin") != [alerts.PUBLIC_URL]
+                    or self.headers.get_all("Host") != [urlparse(alerts.PUBLIC_URL).netloc]):
+                raise WatchError(403, "Use the configured origin.")
+            code, result = hooks.Hooks(Store()).manage(data)
+            return self.json(code, result)
+        except WatchError as exc:
+            return self.json(exc.status, {"error":str(exc)})
+        except (ValueError, RecursionError, TimeoutError):
+            return self.json(400, {"error":"Invalid Webhook request."})
+        except Exception:
+            return self.json(503, {"error":"Webhook storage unavailable. Check status before retrying."})
+
     def do_POST(self):
-        self.watch(urlparse(self.path))
+        u = urlparse(self.path)
+        if u.path == "/api/webhooks":
+            return self.webhook(u)
+        if u.path == "/api/draft":
+            return self.make_draft(u)
+        self.watch(u)
 
     def do_DELETE(self):
         self.watch(urlparse(self.path))
@@ -387,12 +591,24 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         try:
+            if u.path == "/static/share.png":
+                return self.send_body(200, (ROOT / "static/share.png").read_bytes(), "image/png")
             if u.path == "/":
-                return self.send_body(200, (ROOT / "static/index.html").read_bytes(), "text/html")
-            if u.path in ("/static/patrol.js", "/static/patrol.css"):
+                page = (ROOT / "static/index.html").read_bytes()
+                if anchor.config():
+                    page = page.replace(b"</body>", b'<script src="/static/proof.js"></script></body>')
+                return self.send_body(200, page, "text/html")
+            if u.path in ("/api/anchor", "/static/proof.js"):
+                meta = anchor.config()
+                if not meta:
+                    return self.json(404, {"error": "not found"})
+                if u.path == "/api/anchor":
+                    return self.json(200, anchor.lookup(meta))
+                return self.send_body(200, (ROOT / "static/proof.js").read_bytes(), "text/javascript")
+            if u.path in ("/static/patrol.js", "/static/patrol.css", "/static/draft.js"):
                 mime = "text/css" if u.path.endswith(".css") else "text/javascript"
                 return self.send_body(200, (ROOT / u.path[1:]).read_bytes(), mime)
-            if u.path in ("/api/watchlist", "/api/changes"):
+            if u.path in ("/api/watchlist", "/api/changes", "/api/alerts", "/api/alerts.rss"):
                 return self.watch(u)
             if u.path == "/api/health":
                 return self.json(200, {"ok": True, "agent": "TailCheck Agent",
@@ -400,9 +616,14 @@ class H(BaseHTTPRequestHandler):
                                        "coingecko_key_configured": bool(os.environ.get("COINGECKO_API_KEY")),
                                        "time": now_iso()})
             if u.path == "/llms.txt":
-                return self.send_body(200, LLMS, "text/plain")
+                return self.send_body(200, LLMS + (hooks.GUIDE if hooks.allowed() else '') + (anchor.GUIDE if anchor.config() else ""), "text/plain")
             if u.path == "/api/openapi.json":
-                return self.json(200, OPENAPI)
+                paths = dict(OPENAPI["paths"])
+                if hooks.allowed():
+                    paths["/api/webhooks"] = hooks.SPEC
+                if anchor.config():
+                    paths["/api/anchor"] = anchor.SPEC
+                return self.json(200, {**OPENAPI, "paths": paths})
             if u.path == "/api/demo":
                 case = parse_qs(u.query, keep_blank_values=True).get("case", ["sample"])[0]
                 if case not in ("sample", "refusal"):
@@ -413,6 +634,20 @@ class H(BaseHTTPRequestHandler):
                     "coins": Client().markets(), "fetched_at": now_iso(),
                     "attribution": "Data by CoinGecko API"})
                 return self.json(200, {**val, "cached": hit})
+            if u.path == "/api/preflight":
+                params = parse_qs(u.query, keep_blank_values=True)
+                if (set(params) != {"mint", "amount_usd"} or any(len(a) != 1 for a in params.values())
+                        or not is_mint(params["mint"][0])):
+                    return self.json(400, {"error": "Send one full Solana mint and one amount_usd."})
+                mint = params["mint"][0]
+                try:
+                    amount = amount_usd(params["amount_usd"][0])
+                except ValueError as e:
+                    return self.json(400, {"error": str(e)})
+                if not self.rate_ok():
+                    return self.json(429, {"error": "Check limit reached. Try again in five minutes."})
+                val, hit = self.cached(("verdict", "", mint), lambda: investigate(mint))
+                return self.json(200, {**preflight(val, amount), "cached": hit})
             if u.path == "/api/verdict":
                 params = parse_qs(u.query)
                 q = (params.get("q") or [""])[0].strip()

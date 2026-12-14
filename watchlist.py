@@ -59,7 +59,7 @@ COMMIT;
 class Store:
     def __init__(self):
         self.path = Path(os.environ.get("TAILCHECK_DB", Path(__file__).parent / "var/tailcheck.sqlite3"))
-        self.limit = bounded("WATCHLIST_LIMIT", 5, 1, 10)
+        self.limit = bounded("WATCHLIST_LIMIT", 10, 1, 30)
         self.interval = bounded("PATROL_INTERVAL_MINUTES", 30, 30, 1440)
         self.writable = os.environ.get("WATCHLIST_WRITES", "1") == "1"
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -98,6 +98,28 @@ class Store:
             at = iso(utc())
             db.execute("INSERT INTO watchlist VALUES (?,?)", (mint, at))
             return {"mint": mint, "added_at": at, "added": True}
+
+    def enroll(self, mints):
+        """One capacity decision and commit. No wallet identity in SQLite."""
+        if not self.writable:
+            raise WatchError(403, "The shared list is currently read-only.")
+        added, existing, truncated = [], [], []
+        with self.connection(write=True) as db:
+            roster = self.roster(db)
+            active = {row["mint"] for row in roster[:self.limit]}
+            for mint in dict.fromkeys(mints):
+                validate(mint)
+                if mint in active:
+                    existing.append(mint)
+                elif len(active) >= self.limit:
+                    truncated.append(mint)
+                else:
+                    db.execute("INSERT INTO watchlist VALUES (?,?)", (mint, iso(utc())))
+                    active.add(mint)
+                    added.append(mint)
+        return {"added": added, "already_watched": existing, "truncated": truncated,
+                "truncated_count": len(truncated), "limit": self.limit,
+                "interval_minutes": self.interval, "eligible_count": len(added)+len(existing)+len(truncated)}
 
     @staticmethod
     def roster(db):
@@ -151,6 +173,35 @@ class Store:
             row = db.execute("SELECT * FROM observations WHERE mint=? AND status!='error' "
                              "ORDER BY window DESC LIMIT 1", (mint,)).fetchone()
             return self.decode(row) if row else None
+
+    def alerts(self, mint=None, before=None, limit=30):
+        if mint is not None:
+            validate(mint)
+        if not 1 <= limit <= 60:
+            raise WatchError(400, "Use a limit from 1 to 60.")
+        # A window can contain many mints. The tie-breaker keeps pages lossless.
+        window, last = 2**63-1, ""
+        if before is not None:
+            value, _, last = before.partition(".")
+            validate(last)
+            window = int(value)
+            if not 0 < window < 2**63:
+                raise WatchError(400, "Invalid window cursor.")
+        with self.connection() as db:
+            total = db.execute("""
+                SELECT count(*) FROM observations o JOIN runs r ON r.window=o.window
+                WHERE r.synthetic=0 AND o.status IN ('change','error') AND (? IS NULL OR o.mint=?)
+            """, (mint, mint)).fetchone()[0]
+            rows = db.execute("""
+                SELECT o.* FROM observations o JOIN runs r ON r.window=o.window
+                WHERE r.synthetic=0 AND o.status IN ('change','error')
+                  AND (? IS NULL OR o.mint=?) AND o.window<=?
+                  AND (o.window<? OR o.mint>?)
+                ORDER BY o.window DESC, o.mint LIMIT ?
+            """, (mint, mint, window, window, last, limit+1)).fetchall()
+        items = [{"mint": row["mint"], **self.decode(row)} for row in rows[:limit]]
+        cursor = f"{items[-1]['window']}.{items[-1]['mint']}" if len(rows) > limit else None
+        return {"items": items, "total": total, "next_before": cursor}
 
     def active(self, item):
         with self.connection() as db:

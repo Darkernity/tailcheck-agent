@@ -153,16 +153,18 @@ class WatchApiTests(unittest.TestCase):
         self.assertEqual(set(paths["/api/changes"]), {"get"})
         self.assertIn("/api/changes", http(path="/llms.txt")[1])
 
-    def test_explicit_base_stdio_advertises_five_tools(self):
+    def test_explicit_base_stdio_advertises_seven_tools(self):
         msg = {"jsonrpc": "2.0", "method": "tools/list", "id": 2}
         proc = subprocess.run([sys.executable, "-B", "mcp_server.py"], text=True, cwd=ROOT,
                               env={"TAILCHECK_API_BASE": "http://127.0.0.1:8403"},
                               input=json.dumps(msg)+"\n", capture_output=True, check=True, timeout=5)
         tools = json.loads(proc.stdout)["result"]["tools"]
-        self.assertEqual(len(tools), 5)
+        self.assertEqual(len(tools), 7)
         required = {t["name"]: t["inputSchema"]["required"] for t in tools}
         self.assertEqual(required["tailcheck_watchlist"], [])
         self.assertEqual(required["tailcheck_changes"], ["mint"])
+        self.assertEqual(required["tailcheck_alerts"], [])
+        self.assertEqual(required["tailcheck_preflight"], ["mint", "amount_usd"])
 
     def test_read_only_mcp_tools_through_http_handlers(self):
         seed()

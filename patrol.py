@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run one UTC window. Only a local operator or timer can start this process."""
+import hooks
 import fcntl
 import hashlib
 import json
@@ -133,7 +134,13 @@ def run_once(*, fetch=None, now=utc, sleep=time.sleep):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return {"status": "busy"}
-        return execute(store, fetch, now, sleep)
+        result = execute(store, fetch, now, sleep)
+        if not result.get("synthetic") and hooks.allowed():
+            try:
+                hooks.Hooks(store).drain()
+            except Exception:
+                print("Webhook delivery unavailable. Check subscriptions.", file=sys.stderr)
+        return result
 
 
 def main():

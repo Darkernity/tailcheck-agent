@@ -1,0 +1,78 @@
+{
+  "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  "as_of": "2026-12-14T11:29:08.522733Z",
+  "solana_rpc": {
+    "method": "getAccountInfo",
+    "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+    "fetched_at": "2026-12-14T11:29:08.522633Z",
+    "status": "ok",
+    "slot": 481392799,
+    "program": "SPL Token",
+    "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "mint_authority": "revoked",
+    "freeze_authority": "revoked",
+    "supply": "8799425339696161659",
+    "decimals": 5,
+    "extensions": [],
+    "comparisons": {
+      "mint_authority": {
+        "rpc": "revoked",
+        "coingecko": "revoked",
+        "status": "match"
+      },
+      "freeze_authority": {
+        "rpc": "revoked",
+        "coingecko": "revoked",
+        "status": "match"
+      },
+      "supply": {
+        "rpc": "8799425339696161659",
+        "coingecko": "8799425339910506419",
+        "status": "mismatch"
+      },
+      "decimals": {
+        "rpc": 5,
+        "coingecko": 5,
+        "status": "match"
+      },
+      "program": {
+        "rpc": "SPL Token",
+        "coingecko": null,
+        "status": "unknown"
+      }
+    },
+    "conflicts": [
+      "supply"
+    ]
+  },
+  "source_updates": {
+    "token": null,
+    "info": null,
+    "listing": "2026-12-14T11:27:49.000Z",
+    "top_10": "2026-12-14T11:23:34Z",
+    "top_holders": "2026-12-14T11:23:34.459Z",
+    "pools": null
+  },
+  "decision": {
+    "policy": "research-only-v1",
+    "state": "RETRY_REQUIRED",
+    "pause": true,
+    "allow_research_draft": false,
+    "reasons": [
+      "source_conflict"
+    ]
+  },
+  "snapshot_sha256": "6c93c4af9e6cf2070ba342f4b3fd5f81021b53f19d7d6f5e049fe981179a2975",
+  "verdict": "CAUTION",
+  "risk_score": 10,
+  "score_interval": [
+    10,
+    30
+  ],
+  "gaps": [
+    "honeypot check unverified",
+    "Solana RPC and CoinGecko disagree on supply"
+  ],
+  "refused": false,
+  "missing_mandatory": []
+}

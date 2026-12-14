@@ -9,6 +9,7 @@ import urllib.request
 from http.client import HTTPException
 
 from coingecko import is_mint
+from market import MAX_USD, amount_usd
 
 PROTOCOL_VERSION = "2024-11-05"
 DEFAULT_API_BASE = "https://longtail.162-35-56-112.sslip.io"
@@ -17,14 +18,26 @@ ROUTES = {
     "tailcheck_wallet": ("/api/wallet", "address", "Review a Solana wallet's balances and largest priced non-major holdings."),
     "tailcheck_health": ("/api/health", None, "Check TailCheck API status."),
     "tailcheck_watchlist": ("/api/watchlist", None, "Read the shared mint list and latest patrol heartbeat."),
+    "tailcheck_alerts": ("/api/alerts", None, "Read recent patrol changes and errors. Optional full mint filter."),
+    "tailcheck_preflight": ("/api/preflight", "mint", "Estimate constant-product impact for a USD size. "
+                           "Includes the draft pause decision and unscored spread warning. No quote or execution."),
     "tailcheck_changes": ("/api/changes", "mint", "Read recent observations, changes and errors for one full mint."),
 }
 RULES_DESCRIPTION = (" Read-only. Verdicts use deterministic rules and refuse to score with "
                      "INSUFFICIENT_EVIDENCE when mandatory evidence is missing.")
-TOOLS = [{"name": name, "description": description + RULES_DESCRIPTION,
-          "inputSchema": {"type": "object", "properties": {field: {"type": "string"}} if field else {},
-                          "required": [field] if field else [], "additionalProperties": False}}
-         for name, (_, field, description) in ROUTES.items()]
+TOOLS = []
+for name, (_, field, description) in ROUTES.items():
+    props = {field: {"type": "string"}} if field else {}
+    required = list(props)
+    if name == "tailcheck_preflight":
+        props["amount_usd"] = {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_USD}
+        required.append("amount_usd")
+    elif name == "tailcheck_alerts":
+        props["mint"] = {"type": "string"}
+    TOOLS.append({"name": name, "description": description + RULES_DESCRIPTION,
+                  "inputSchema": {"type": "object", "properties": props,
+                                  "required": required, "additionalProperties": False}})
+SCHEMAS = {tool["name"]: tool["inputSchema"] for tool in TOOLS}
 # The original public deployment only has three routes. An explicit base selects the upgraded API.
 PUBLIC_TOOLS = [tool for tool in TOOLS if tool["name"] in
                 {"tailcheck_verdict", "tailcheck_wallet", "tailcheck_health"}]
@@ -100,13 +113,20 @@ def handle_request(request, base=None):
             return rpc_error(request_id, -32602, "Invalid params: expected a tool name and an arguments object")
         if name not in ROUTES:
             return rpc_error(request_id, -32602, f"Unknown tool: {name}")
-        path, field, _ = ROUTES[name]
-        if field and (set(args) != {field} or not isinstance(args[field], str) or not args[field].strip()):
-            return rpc_error(request_id, -32602, f"Invalid arguments: expected a non-empty {field} string")
-        if field is None and args:
-            return rpc_error(request_id, -32602, "Invalid arguments: this tool takes no arguments")
-        if field == "mint" and not is_mint(args["mint"]):
-            return rpc_error(request_id, -32602, "Expected a full Solana mint.")
+        path = ROUTES[name][0]
+        schema = SCHEMAS[name]
+        if not set(schema["required"]) <= set(args) <= set(schema["properties"]):
+            return rpc_error(request_id, -32602, "Invalid tool arguments")
+        for field, value in args.items():
+            if field == "amount_usd":
+                try:
+                    if type(value) not in (int, float):
+                        raise ValueError()
+                    amount_usd(value)
+                except ValueError:
+                    return rpc_error(request_id, -32602, "Expected a positive USD amount up to 1 trillion.")
+            elif not isinstance(value, str) or not value.strip() or (field == "mint" and not is_mint(value)):
+                return rpc_error(request_id, -32602, f"Invalid {field}")
         result = call_api(path, args, base if base is not None else os.environ.get("TAILCHECK_API_BASE", DEFAULT_API_BASE))
     else:
         return rpc_error(request_id, -32601, "Method not found")

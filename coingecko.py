@@ -74,9 +74,11 @@ class Client:
                                "ms": int((time.time() - t0) * 1000), "fetched_at": _now()})
             raise UpstreamError(502, path, f"({type(e).__name__})") from None
 
-    def wallet_balances(self, address):
+    def wallet_balances(self, address, *, page=None):
         # Endpoint and response fields adapted from our team's Weekbook balance reader.
         path = f"/onchain/wallets/{address}/balances?networks=solana"
+        if page is not None:
+            path += f"&per_page=100&page={page}"
         data = self.get(path)
         try:
             balances = data["data"]["attributes"]["balances"]
@@ -84,7 +86,13 @@ class Client:
             balances = None
         if not isinstance(balances, list) or not all(isinstance(b, dict) for b in balances):
             raise UpstreamError(502, path, "(unexpected wallet balances response)")
-        return balances, {"endpoint": path, "field": "data.attributes.balances", "fetched_at": _now()}
+        attrs = data["data"]["attributes"]
+        if attrs.get("wallet_address", address) != address or data["data"].get("id", address) != address:
+            raise UpstreamError(502, path, "(wallet mismatch)")
+        source = {"endpoint": path, "field": "data.attributes.balances", "fetched_at": _now()}
+        if page is not None:
+            source["total_holdings"] = attrs.get("total_holdings")
+        return balances, source
 
     def resolve(self, query, *, ticker_only=False):
         """Default to mint or exact coin ID. Explicit ticker searches also

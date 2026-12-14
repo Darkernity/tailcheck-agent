@@ -5,12 +5,37 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>TailCheck Agent · Solana token risk</title>
+<meta name="description" content="Check a Solana mint against CoinGecko and RPC evidence. See what paused a draft and what changed.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TailCheck Agent · Trace every risk point">
+<meta property="og:description" content="Check a Solana mint against CoinGecko and RPC evidence. See what paused a draft and what changed.">
+<meta property="og:image" content="https://longtail.162-35-56-112.sslip.io/static/share.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A mint-green checkmark above layers of evidence in TailCheck.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TailCheck Agent · Trace every risk point">
+<meta name="twitter:description" content="Check a Solana mint against CoinGecko and RPC evidence. See what paused a draft and what changed.">
+<meta name="twitter:image" content="https://longtail.162-35-56-112.sslip.io/static/share.png">
+<meta name="twitter:image:alt" content="A mint-green checkmark above layers of evidence in TailCheck.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%2353f0bb' d='M1 12l15 8L35 3v10L16 31 1 22z'/%3E%3C/svg%3E">
+<link rel="alternate" type="application/rss+xml" title="TailCheck patrol alerts" href="/api/alerts.rss">
 <style>
-:root{color-scheme:dark;--bg:#090d11;--base:#0f151b;--raised:#151d25;--line:#26313b;--dim:#9cacba;--pale:#ced8e0;--ink:#f1f6fa;--mint:#63f4c0;--amber:#ffbf60;--sky:#7ebaff;--lilac:#c5a4ff;--red:#ff8b8f;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--ui:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+:root{color-scheme:dark;--bg:#090d11;--base:#0f151b;--raised:#151d25;--line:#26313b;--dim:#9cacba;--pale:#ced8e0;--ink:#f1f6fa;--mint:#63f4c0;--amber:#ffbf60;--sky:#7ebaff;--lilac:#c5a4ff;--red:#ff8b8f;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--ui:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Arial,sans-serif}
+/* Text sizes are independent of viewport and card width. */
+:root{
+ --meta:12px;--small:13px;--body:14px;--subhead:16px;--heading:18px;--value:20px;
+ --title:32px;--reading:32px;--inset:20px;
+}
+@media(max-width:710px){
+ :root{--title:24px;--reading:28px;--inset:16px}
+}
 *{box-sizing:border-box}
+b,strong,h1,h2,h3{font-weight:600}
+small{font-size:var(--meta);line-height:16px}
 [hidden],#out:empty{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--ui);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 var(--body)/20px var(--ui);font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere}
 a,button,input,select,summary{touch-action:manipulation}
 a{color:var(--mint);text-underline-offset:4px;text-decoration:none}
 a:hover{text-decoration:underline}
@@ -21,25 +46,25 @@ button:disabled,input:disabled,select:disabled{cursor:wait;opacity:.6}
 [tabindex="-1"]:focus{outline:none}
 [id]{scroll-margin-top:20px}
 h1,h2,h3,p,ol,ul,figure{margin:0}
-h2{font-size:20px;line-height:1.25;letter-spacing:-.035em}
-h3{font-size:16px;line-height:1.35;letter-spacing:-.015em}
-p+p,details p,ul,ol{margin-top:10px}
+h2{font-size:var(--heading);line-height:24px}
+h3{font-size:var(--subhead);line-height:24px}
+p+p,details p,ul,ol{margin-top:8px}
 ol,ul{padding-left:21px}
 li+li{margin-top:6px}
 svg{flex:none;display:block}
 .icon{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.small,footer{font-size:13px}
+.small,footer{font-size:var(--small)}
 .muted,footer,th{color:var(--dim)}
-.mono,code,.over,th,.pill,.score-cap{font:13px/1.5 var(--mono)}
-.over,th,.score-cap{font-size:11px;text-transform:uppercase;letter-spacing:.095em;font-weight:bold}
+.mono,code,.pill{font-family:var(--mono);font-size:var(--small);line-height:20px}
+.over,th,.score-cap{font-size:var(--meta);font-weight:500;line-height:16px}
 .over{color:var(--dim)}
 .up,.green{color:var(--mint)}.down{color:var(--red)}.gold{color:var(--amber)}
 .frame{width:min(1176px,calc(100% - 96px));margin:auto}
-.flex,.row,.tools,.brand,nav,.btn,.ghost,.badge,.chip,summary,.inline,.mark{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.inline,.btn,.chip,.ghost,.badge{display:inline-flex;gap:7px}
+.flex,.row,.tools,.brand,nav,.btn,.ghost,.badge,.chip,summary,.inline,.mark{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inline,.btn,.chip,.ghost,.badge{display:inline-flex;gap:8px}
 .row{justify-content:space-between}
 .flex>*,.row>*,.layout>*,.tools>*{min-width:0}
-.btn,.ghost,.text{font-weight:600;font-size:14px;line-height:1.25;justify-content:center;min-height:42px;border-radius:8px;text-decoration:none;padding:10px 15px;transition:background .15s,border-color .15s}
+.btn,.ghost,.text{font-weight:500;font-size:var(--body);line-height:20px;justify-content:center;min-height:42px;border-radius:8px;text-decoration:none;padding:10px 16px;transition:background .15s,border-color .15s}
 .btn{background:var(--mint);color:#04291d;border:1px solid var(--mint)}
 .ghost{background:var(--raised);border:1px solid #34414d;color:var(--ink)}
 .text{display:inline-flex;align-items:center;gap:7px;color:var(--pale);padding:7px}
@@ -47,258 +72,356 @@ svg{flex:none;display:block}
 .btn:hover{background:#9bffda;text-decoration:none}
 .btn .icon,.ghost .icon{width:16px;height:16px}
 header{border-bottom:1px solid #202830}
-header .frame{min-height:76px;gap:40px}
-.brand{font-size:24px;letter-spacing:-1.1px;font-weight:750;gap:8px;color:var(--ink);flex-wrap:nowrap}
+header .frame{min-height:64px;gap:24px}
+.brand{font-size:var(--value);font-weight:600;gap:8px;color:var(--ink);flex-wrap:nowrap;line-height:28px}
 .brand:hover,.case:hover{text-decoration:none}
-.brand .over{font-size:10px;color:var(--mint);letter-spacing:.07em;padding:2px 5px;background:#102822;border:1px solid #214639;border-radius:4px}
+.brand .over{font-size:var(--meta);color:var(--mint);padding:2px 6px;background:#102822;border:1px solid #214639;border-radius:4px}
 nav{gap:26px}
-header nav{align-self:stretch;gap:28px}
-header nav a{display:flex;align-items:center;gap:8px;color:#aebbc7;position:relative;font-size:14px;font-weight:500;align-self:stretch}
+header nav{align-self:stretch;gap:16px}
+header nav a{display:flex;align-items:center;gap:8px;color:#aebbc7;position:relative;font-size:var(--small);font-weight:400;align-self:stretch}
+header nav .current{font-weight:500}
 header nav a:hover,header nav .current{color:var(--ink);text-decoration:none}
 header nav .current:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:2px;background:var(--mint)}
 header nav .icon{width:16px}
-.network{margin-left:auto;gap:8px;color:var(--pale);font-size:13px}
+.network{gap:8px;color:var(--pale);font-size:var(--small)}
 .network .muted{border-left:1px solid #36414b;padding-left:15px;margin-left:8px}
-#intro{padding:74px 0 0;position:relative;isolation:isolate}
-#intro .over{color:var(--mint);font-size:12px;letter-spacing:.13em}
-h1{font-size:clamp(54px,5.3vw,78px);letter-spacing:-.063em;line-height:1.01;margin:20px 0}
-#intro p{color:#b4c1ce;font-size:18px;line-height:1.55;max-width:550px}
-#art{position:absolute;width:49%;right:-3%;top:6px;z-index:-1}
+#intro{padding:40px 0 0;position:relative;isolation:isolate}
+#intro .over{color:var(--mint);font-size:var(--small);line-height:20px}
+h1{font-size:var(--title);line-height:1.25;margin:12px 0;font-weight:500}
+#intro p{color:#b4c1ce;line-height:22px;max-width:min(520px,58%)}
+#art{position:absolute;width:min(36%,392px);right:0;top:12px;z-index:-1}
 #art svg{width:100%;height:auto}
 #art:before{content:"";position:absolute;inset:7% 1% 6%;background:radial-gradient(#254839 1px,transparent 1px) 0 0/17px 17px;mask-image:radial-gradient(ellipse,black 32%,transparent 73%);z-index:-1}
-#search{position:relative;margin:30px 0 58px;width:67%;max-width:805px}
-.search{display:flex;align-items:center;gap:14px;background:#121a20;padding:8px 8px 8px 20px;border:1px solid #475d60;box-shadow:0 4px 20px #0003,0 0 0 4px #6dffd006;border-radius:14px}
+#search{position:relative;margin:24px 0 32px;width:62%;max-width:740px}
+.search{display:flex;align-items:center;gap:12px;background:#121a20;padding:6px 8px 6px 16px;border:1px solid #475d60;box-shadow:0 4px 20px #0003,0 0 0 4px #6dffd006;border-radius:14px}
 .search:focus-within,.entry:focus-within{border-color:var(--mint);box-shadow:0 0 0 4px #6dffd010}
 .field{flex:1;display:flex;gap:12px;align-items:center;min-width:0}
 .field .icon{width:21px;height:21px;color:#95a9b6}
-input{flex:1;width:100%;font-size:16px;padding:10px 0;font-family:var(--mono)}
+input:not(:focus){text-overflow:ellipsis}
+input{flex:1;width:100%;font-size:var(--body);padding:10px 0;font-family:var(--mono);line-height:20px}
 ::placeholder{color:#91a1ae;opacity:1;font-family:var(--ui)}
-.search select{border-left:1px solid #33414d;font-size:14px;padding:8px 25px 8px 15px;color:var(--pale);appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' stroke='%23aebbc7' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right center}
+.search select{border-left:1px solid #33414d;font-size:var(--small);padding:8px 24px 8px 12px;color:var(--pale);appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath d='m3 5 4 4 4-4' stroke='%23aebbc7' fill='none' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right center}
 option{background:var(--raised)}
-#go{min-height:50px;padding:12px 21px;gap:14px;font-size:15px}
-.examples{margin-top:17px;color:var(--dim);font-size:13px;gap:8px}
-.chip{font:bold 12px var(--mono);color:#d5e0e6;padding:7px 11px;background:#11181e;border:1px solid var(--line);border-radius:6px;min-height:31px}
-.chip:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dot)}
+#go{min-height:44px;padding:10px 16px;gap:12px;font-size:var(--body)}
+.examples{margin-top:12px;color:var(--dim);font-size:var(--small);gap:8px}
+.chip{color:#d5e0e6;padding:6px 10px;background:#11181e;border:1px solid var(--line);border-radius:6px;min-height:32px;font-family:var(--mono);font-size:var(--meta);line-height:16px;font-weight:500}
+.chip:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint)}
 .examples span{margin-right:3px}
-#jump{display:none}
+
 body.active #intro{display:none}
-.active #search{max-width:none;width:100%;margin:24px 0 22px}
+.active #search{max-width:none;width:100%;margin:16px 0}
 .active .search{box-shadow:none;padding-block:6px;border-color:#34424f;border-radius:11px}
 .active #go{min-height:42px}
 .active .examples{display:none}
-.active .field input{font-size:14px}
-#stories{margin:18px 0 28px}
-.sectionhead{margin-bottom:16px}
-.sectionhead .over{font-size:12px;color:var(--pale);display:inline-flex;align-items:center;gap:9px}
+#stories{margin:20px 0 24px}
+.sectionhead{margin-bottom:12px}
+.sectionhead .over{font-size:var(--body);line-height:20px;color:var(--pale);display:inline-flex;align-items:center;gap:8px}
 .sectionhead .over:before{content:"";display:inline-block;width:15px;height:2px;background:var(--mint)}
 .cases,.wallet-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.case,.panel,.kpi{background:var(--base);border:1px solid var(--line);border-radius:14px;padding:23px;min-width:0}
+.case,.panel,.kpi{background:var(--base);border:1px solid var(--line);border-radius:14px;padding:var(--inset);min-width:0}
 .case{position:relative;color:var(--ink);background:linear-gradient(120deg,color-mix(in srgb,var(--c) 4%,var(--base)),var(--base) 75%);transition:border-color .16s}
 .case:hover{border-color:var(--c)}
-.case .over{color:var(--c);font-size:10.5px}
+.case .over{color:var(--mint)}
 .case .mark{color:var(--c);height:33px;width:33px;border:1px solid color-mix(in srgb,var(--c) 22%,transparent);border-radius:9px;justify-content:center;background:color-mix(in srgb,var(--c) 8%,transparent)}
 .case .arrow{margin-left:auto;color:#adbac6}
-.case b{display:block;font-size:19px;letter-spacing:-.025em;margin:17px 0 6px}
-.case p{font-size:14px;color:#a8b7c4;line-height:1.5}
+.case b{display:block;font-size:var(--subhead);margin:12px 0 4px;line-height:24px}
+.case p{color:#a8b7c4}
 .panel{margin:0 0 16px}
-.panel>h2+p,.panel>.row+p,.panel>h3+p{margin-top:8px}
-#wallet{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:28px}
+.panel>h2+p,.panel>.row+p,.panel>h3+p{margin-top:4px}
+#wallet{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:24px}
 #wallet h2 .icon{color:var(--mint)}
 .entry{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid #364451;padding:5px 5px 5px 14px;border-radius:10px}
-.entry input{font-size:14px}
-.fold{padding:0 22px}
-summary{list-style:none;min-height:54px;font-weight:600;color:var(--pale)}
+.fold{padding:0 var(--inset)}
+summary{list-style:none;min-height:48px;font-weight:500;color:var(--pale)}
 summary::-webkit-details-marker{display:none}
 summary:after{content:"";margin-left:auto;border:solid var(--dim);border-width:0 1.5px 1.5px 0;width:6px;height:6px;transform:rotate(45deg);margin-right:4px}
 details[open]>summary:after{transform:rotate(225deg)}
 summary:hover{color:var(--mint)}
-.fold[open]{padding-bottom:20px}
-.fold[open]>summary{margin-bottom:10px;border-bottom:1px solid var(--line)}
+.fold[open]{padding-bottom:var(--inset)}
+.fold[open]>summary{margin-bottom:12px;border-bottom:1px solid var(--line)}
 #api code,.code{display:block;white-space:pre-wrap;background:#090e12;padding:14px;border-radius:8px;color:#c4e3d9;margin:12px 0}
-#api nav,.tools{font-size:14px;gap:12px 18px;margin-top:14px}
-footer{margin-top:28px;border-top:1px solid var(--line);padding:20px 0 36px;line-height:1.7}
+#api nav,.tools{font-size:var(--body);gap:8px 16px;margin-top:12px}
+footer{margin-top:24px;border-top:1px solid var(--line);padding:20px 0 36px;line-height:20px}
 footer a{color:var(--pale);text-decoration:underline}
-.layout{display:grid;align-items:start;grid-template-columns:minmax(0,1.86fr) minmax(312px,1fr);gap:0 20px}
-.primary{grid-row:span 2}
 .profile{padding-bottom:18px;border-bottom:1px solid var(--line)}
-.token-name{font-size:24px;letter-spacing:-.04em;line-height:1.1}
-.token-name small{font-size:15px;letter-spacing:0;color:var(--dim);font-weight:500}
+.token-name{font-size:var(--heading);line-height:24px}
+.token-name small{font-size:var(--body);color:var(--dim);font-weight:400;line-height:20px}
 .ident{width:44px;height:44px;margin-right:4px}
-.address{gap:5px;font-size:12px;color:#b1c0cb;margin-top:2px}
+.address{gap:5px;font-size:var(--meta);color:#b1c0cb;margin-top:2px}
 .iconbtn{display:inline-grid;place-items:center;min-width:28px;min-height:28px;padding:0;border-radius:5px;color:var(--dim)}
 .iconbtn:hover{background:var(--raised);color:var(--mint)}
 .iconbtn .icon{width:15px;height:15px}
-.profile .stamp{text-align:right;font-size:12px}
-.risk{display:grid;grid-template-columns:minmax(200px,40%) 1fr;align-items:center;padding:21px 0 18px;gap:22px}
-.dial{max-width:248px;position:relative;margin:0 auto;width:100%;color:var(--tone)}
+.profile .stamp .mono{font-size:var(--meta)}
+.profile .stamp{text-align:right;font-size:var(--meta);line-height:16px}
+/* Score, sensitivity and draft permission are separate readings. */
+.instrument{padding:0;background:linear-gradient(110deg,#101b20,#0f151b 70%);border-color:#34454c;border-radius:20px}
+.instrument .profile{padding:12px var(--inset)}
+.risk{display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);align-items:center}
+.meter,.withheld{padding:16px var(--inset) 20px;position:relative;text-align:center;isolation:isolate}
+.meter:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse,#152129 10%,transparent 68%),radial-gradient(#93d7cb22 1px,transparent 1px) 50% 50%/15px 15px;mask-image:radial-gradient(ellipse,black 56%,transparent 83%)}
+.dial{position:relative;width:100%;max-width:288px;margin:auto;color:var(--tone)}
 .dial svg{width:100%}
-.digits{position:absolute;top:40%;width:100%;text-align:center;line-height:1}
-.digits b{font-size:56px;letter-spacing:-.06em;color:var(--ink)}
-.digits small{font:17px var(--mono);color:var(--dim)}
-.score-cap{display:block;margin-top:8px;color:var(--dim)}
-.verdict{display:flex;gap:10px;align-items:center;color:var(--tone);font-weight:700;font-size:clamp(23px,2.25vw,34px);line-height:1.1;letter-spacing:-.045em}
-.verdict .icon{width:28px;height:28px}
-.notice-jump{display:none}.reason{color:var(--pale);margin:9px 0;font-size:15px}
-.sensitivity{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:38px;padding:6px 10px;border:1px solid #34404c;background:var(--raised);border-radius:7px;font-size:13px;color:var(--pale)}
+.dial svg text{font-size:var(--heading)}
+.digits{position:absolute;inset:62% 0 auto;display:grid;justify-items:center;line-height:1;transform:translateY(-50%);gap:4px}
+.digits b{font-size:var(--reading);color:var(--ink);line-height:1.25;font-weight:500}
+.digits small{color:var(--dim);font-size:var(--small);line-height:16px}
+.score-cap{color:var(--pale)}
+.sweep{animation:sweep .22s ease-out}
+.score-arc{stroke-dasharray:100;animation:measure .24s ease-out}
+@keyframes measure{from{stroke-dashoffset:100}}
+@keyframes sweep{from{opacity:.2;transform:translateY(4px)}}
+.sensitivity{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:6px 12px;margin:8px auto 0;border:1px solid #40505b;background:#ffffff05;border-radius:9px;font-size:var(--small);color:var(--pale)}
 .sensitivity:hover{border-color:var(--mint)}
-.sensitivity b{font:600 14px var(--mono);color:var(--tone);margin-right:5px}
-.sensitivity .icon{width:14px;height:14px}
-.stop #ledger{padding-top:0;border:0}#ledger{padding-top:21px;border-top:1px solid var(--line)}
-#ledger h2{font-size:19px}
-#ledger .over{letter-spacing:.04em;font-weight:400}
-.rail{display:flex;gap:4px;margin:10px 0 8px}
-.rail button{flex:var(--n);padding:0;height:22px;color:var(--c);position:relative}
-.rail button:before{display:block;content:"";height:7px;background:currentColor;border-radius:2px}
-.rail button[aria-pressed=true]:before,.rail button:hover:before{height:12px}
-.rail.picked button:not([aria-pressed=true]){opacity:.25}
-.evidence{border-block-start:1px solid var(--line)}
-.evidence button{display:flex;width:100%;align-items:center;gap:12px;padding:14px 3px;text-align:left;font-size:14px;color:var(--ink);min-height:52px}
+.sensitivity b{color:var(--ink);font-size:var(--body);font-weight:500}
+.sensitivity span:before{content:"";display:inline-block;width:17px;height:9px;margin-right:7px;background:repeating-linear-gradient(110deg,#bcc8d2 0 2px,transparent 2px 4px)}
+.sensitivity .icon{width:14px}
+.finding{padding:4px 32px;border-left:1px solid #31404b}
+.verdict{display:flex;align-items:center;gap:8px;color:var(--tone);font-size:var(--small);line-height:20px;font-weight:500}
+.verdict .icon{width:20px;height:20px}
+.reason{color:var(--pale);margin:8px 0}
+.seal-row,.routes,.actiongroup{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.seal-row{margin:8px 0 16px}
+.seal{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;border:3px solid;border-radius:7px;background:color-mix(in srgb,currentColor 6%,transparent);font-size:var(--heading);font-weight:500;line-height:24px}
+.seal i{height:.7em;width:.45em;border-inline:.17em solid}
+.seal .icon{width:.75em;height:.75em}
+.paused{color:var(--amber)}.ready{color:var(--mint)}
+#policy h3{font-size:var(--heading)}
+#policy p{font-size:var(--body);line-height:20px;color:var(--pale);margin-top:4px;max-width:62ch}
+.actiongroup{gap:8px;margin-top:16px}
+.actiongroup>*{padding:10px 12px}
+.routes{gap:8px 16px;margin-top:8px;font-size:var(--small)}
+.routes a,.routes .text{color:var(--dim);padding:0;font-size:var(--small);font-weight:400;min-height:36px;display:inline-flex;align-items:center}
+.routes a:hover,.routes .text:hover{color:var(--mint);background:none}
+.withheld{display:grid;justify-items:center;gap:10px;color:var(--tone)}
+.withheld .icon{width:68px;height:68px}.withheld h2{font-size:var(--value);line-height:28px}.withheld p{color:var(--dim)}
+.ledger-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:32px;margin-top:16px}
+.rail{display:grid;gap:3px;margin:12px 0 16px}
+.rail button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;text-align:left;padding:8px;border-radius:8px;background:#ffffff04;border:1px solid transparent;font-size:var(--body)}
+.rail b{color:var(--c);font-weight:500}
+.rail i{grid-column:1/-1;height:7px;background:#2a3741;border-radius:2px;overflow:hidden}
+.rail i:after{content:"";display:block;height:100%;width:var(--share);background:var(--c);transform-origin:left;animation:fill-bar .21s ease-out}
+@keyframes fill-bar{from{transform:scaleX(0)}}
+.rail button,.evidence button{transition:background .16s,border-color .16s}
+.rail button:is(:hover,.lit,[aria-pressed=true]),.evidence.lit button{background:#63f4c014;border-color:var(--mint)}
+.evidence{scroll-margin-top:18px;border-block-start:1px solid var(--line)}
+.evidence button{display:flex;width:100%;align-items:center;gap:12px;padding:10px 4px;text-align:left;font-size:var(--body);color:var(--ink);min-height:44px}
+.evidence button b{font-weight:500;min-width:0}
 .evidence button:hover,.evidence button[aria-expanded=true]{background:#ffffff06}
 .dot{width:9px;height:9px;border-radius:2px;background:var(--c);flex:none}
-.evidence .obs{margin-left:auto;flex-shrink:0;max-width:36%;color:var(--dim);font-size:13px;text-align:right}
-.points{font:bold 13px var(--mono);color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);border-radius:5px;min-width:42px;text-align:center;padding:4px 8px}
+.evidence .obs{margin-left:auto;flex-shrink:0;max-width:36%;color:var(--dim);font-size:var(--small);text-align:right}
+.points{color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);border-radius:5px;min-width:42px;text-align:center;padding:4px 8px;font-weight:500;font-size:var(--small);line-height:16px}
 .evidence button .icon{width:16px;color:var(--dim)}
 .evidence button[aria-expanded=true] .icon{transform:rotate(180deg)}
-.e-detail{padding:14px 16px;border-left:2px solid var(--c);background:#0c1116;margin:0 0 10px;color:var(--pale);font-size:14px}
+.e-detail{padding:12px 16px;border-left:2px solid var(--c);background:#0c1116;margin:0 0 10px;color:var(--pale);font-size:var(--body)}
 .e-detail strong{color:var(--c)}
-.e-detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 15px;margin:10px 0 0;font-size:12px}
+.e-detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 15px;margin:10px 0 0;font-size:var(--meta)}
 dt{color:var(--dim)}dd{margin:0}
-.subfold{border-top:1px solid var(--line);font-size:14px}
-.subfold summary{min-height:47px;gap:7px}
+.subfold{border-top:1px solid var(--line);font-size:var(--body)}
+.subfold summary{min-height:44px;gap:8px}
 .subfold summary .icon{width:17px}
 #gaps[open]{padding-bottom:12px}
 .range{background:#1f2b36;height:10px;border-radius:3px;display:flex;overflow:hidden;margin:6px 0}
 .range i{background:var(--tone)}
 .range span{background:repeating-linear-gradient(120deg,#f7fbff90 0 3px,#afc2cf44 3px 6px)}
-.warn,.demo-tag,.flag{background:#251f17;color:#efc58b;border:1px solid #503d25;border-radius:10px;padding:14px;font-size:14px}
+.warn,.demo-tag,.flag{background:#251f17;color:#efc58b;border:1px solid #503d25;border-radius:10px;padding:12px 16px;font-size:var(--small)}
 .flag{margin:15px 0;background:linear-gradient(115deg,#272116,#201c17);color:#ecd9bf}
-.flag h3,.flag a{color:var(--amber);font-size:14px}
+.flag h3,.flag a{color:var(--amber);font-size:var(--body)}
 .flag a,.warn a{display:inline-flex;margin-top:8px;text-decoration:underline}
 .flag p{margin:8px 0 2px}
 .demo-tag{color:#dfcaff;background:#211c2b;border-color:#453457;margin-bottom:16px}
 .demo-tag b{color:var(--lilac)}
-.actiongroup{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:14px}
-.actiongroup :is(button,a){padding:11px 6px;font-size:13px}
-.next nav{gap:10px 18px;margin-top:14px;font-size:13px}
+.next nav{gap:10px 18px;margin-top:14px;font-size:var(--small)}
 .next nav a{color:var(--pale);min-height:32px}
 .next .over{color:var(--mint)}
-.list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);margin:12px 0 0;font-size:14px}
-.list>*{padding:9px 0;border-bottom:1px solid #222c35}
-.list dd{max-width:185px;text-align:right;font-family:var(--mono);font-size:13px;font-weight:bold}
+.list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);margin:12px 0 0;font-size:var(--body)}
+.list>*{padding:8px 0;border-bottom:1px solid #222c35}
+.list dd{max-width:185px;text-align:right;font-size:var(--body);font-weight:500}
 .list dd:last-child,.list dt:nth-last-child(2){border:0}
 .pairgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 #size{width:100%;background:#0b1015;border:1px solid #3a4955;border-radius:8px;padding:10px 14px;margin:6px 0}
 #size-panel label,#ratio{display:block;margin-top:12px}
-#ratio{font-size:23px;font-weight:600;color:var(--mint);margin-bottom:6px}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-.r{text-align:right}
+#ratio{font-size:var(--value);font-weight:500;color:var(--mint);margin-bottom:6px;line-height:28px}
+table{width:100%;border-collapse:collapse;font-size:var(--small);line-height:20px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.r,#pools :is(th,td):nth-child(n+2):nth-child(-n+6){text-align:right}
 .wrap{width:100%;overflow-x:auto;margin:12px 0}
 .wrap td.mono{min-width:100px}.wrap .mono{max-width:380px}
 #pools table{min-width:735px}
 #pools td:first-child{width:30%}
 #trace p{margin-top:14px}
 .kpi{background:#121a21;padding:16px;margin-top:12px}
-.pill,.badge{display:inline-flex;border-radius:6px;padding:4px 7px;color:var(--amber);background:#2e251a;font-size:12px}
+.pill,.badge{display:inline-flex;border-radius:6px;padding:4px 7px;color:var(--amber);background:#2e251a;font-size:var(--meta)}
 .LOWER_RISK{color:var(--mint);background:#103328}.SEVERE_RISK,.HIGH_RISK{color:var(--red);background:#3e2227}
-.stop>h2,.choices h2{font-size:clamp(26px,3.5vw,38px);letter-spacing:-.045em;margin:18px 0 8px}
-.stop>h2{color:var(--amber);margin-bottom:10px}
+.choices h2{font-size:var(--value);margin:16px 0 8px;line-height:28px}
 .gate,.match{padding:18px 0;display:flex;align-items:center;gap:14px;border-top:1px solid var(--line)}
 .gate:last-child,.match:last-child{padding-bottom:0}
 .gate .mark,.match .mark{width:36px;height:36px;flex:none;border-radius:50%;background:var(--raised);justify-content:center}
 .match{justify-content:space-between;flex-wrap:wrap}
-.match h3{font-size:18px}
-.match .mono{font-size:14px}
-.choices{padding:32px}
+.match h3{font-size:var(--subhead)}
+.match .mono{font-size:var(--body)}
+.choices{padding:var(--inset)}
 .match .tools{margin:0}
 .match .flex>div{min-width:0}
-.choices .matches{margin-top:26px}
+.choices .matches{margin-top:16px}
 #feedback{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);border-radius:9px;padding:12px 20px;background:#dffcf3;color:#05251a;box-shadow:0 3px 25px #0009;z-index:5}
 #feedback:empty{display:none}
 dialog{width:min(520px,90%);background:var(--base);color:var(--ink);padding:24px;border:1px solid var(--line);border-radius:14px}
 dialog::backdrop{background:#0009}
-textarea{background:var(--bg);width:100%;padding:12px;margin:12px 0;font-size:14px}
+textarea{background:var(--bg);width:100%;padding:12px;margin:12px 0;font-size:var(--body)}
 progress{accent-color:var(--mint);width:100%;height:8px;display:block;margin:18px 0}
 .skeleton{background:linear-gradient(90deg,#1b252d 20%,#26343e 50%,#1b252d 80%) 0 0/250% 100%;height:28px;margin-top:14px;border-radius:6px;animation:pulse 1.6s linear infinite}
 @keyframes pulse{to{background-position:-250% 0}}
 @media(max-width:1050px){
 .frame{width:calc(100% - 56px)}header .frame{gap:24px}header nav{gap:17px}
-.network .muted{display:none}#search{width:77%}#art{width:46%;top:38px}
-.layout{gap:0 14px;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)}
-.panel,.case{padding:18px}.fold{padding-block:0}
-.risk{gap:8px;grid-template-columns:40% 1fr}.digits b{font-size:42px}
-.profile .stamp{display:none}
+.network .muted{display:none}#search{width:66%}#art{width:33%;top:32px}
 }
 @media(max-width:860px){
 header .frame{gap:18px}header nav{margin-left:auto}
-.network{display:none}#search{width:100%}#intro p{width:60%}
-#art{width:43%;top:48px}
-.notice-jump{display:inline-block;margin-left:4px;color:var(--amber)}.layout{display:flex;flex-direction:column}.primary,.layout aside{display:contents}.layout .panel{width:100%}#size-panel{order:3}.next{order:0}#wallet,.wallet-cards{grid-template-columns:1fr;gap:14px}
-.primary{margin-bottom:14px}.digits b{font-size:54px}
-.profile .stamp{display:block}
+.network{display:none}#search{width:100%}
+#art{width:32%;top:8px;max-width:224px}
+#wallet,.wallet-cards{grid-template-columns:1fr;gap:14px}
 }
 @media(max-width:710px){
 .frame{width:calc(100% - 32px)}
 header .frame{min-height:60px;gap:10px;justify-content:space-between}
-.brand{font-size:20px;gap:6px}.brand svg{width:28px}
-header nav{gap:14px;font-size:13px}header nav a{font-size:13px}
+.brand{gap:6px}.brand svg{width:28px}
+header nav{gap:12px}
 header nav .icon,header .current,header .brand .over{display:none}
-#intro{padding:36px 0 0}#intro .over{font-size:10px}
-#intro p{font-size:15px;width:100%;max-width:none}
-h1{font-size:clamp(34px,8.9vw,54px);margin:17px 0}
-#art{top:2px;right:-3.5%;width:43%}
-#search{margin:20px 0 34px}
+#intro{padding:24px 0 0}#intro .over{font-size:var(--meta)}
+#intro p{max-width:none;margin-top:12px}
+h1{margin:8px 0;line-height:32px}
+#art{top:12px;width:min(34%,120px)}
+#search{margin:16px 0 24px}
 .search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px}
 .search .field{grid-column:1/-1;border-bottom:1px solid var(--line);padding:0 5px;gap:9px}
-.field input{font-size:15px;min-height:44px}.field .icon{width:17px}
-.search select{border:0;padding:11px 16px 11px 7px;font-size:13px;width:100%}
-#go{font-size:14px;min-height:42px;gap:9px;padding:10px 15px}
-.examples{gap:6px;font-size:12px}.chip{padding:7px 8px;font-size:11px;gap:5px;min-height:36px}
+.field input{min-height:44px}.field .icon{width:17px}
+.search select{border:0;padding:11px 16px 11px 7px;font-size:var(--small);width:100%}
+#go{font-size:var(--body);min-height:42px;gap:9px;padding:10px 15px}
+.examples{gap:6px;font-size:var(--meta)}.chip{padding:7px 8px;gap:4px;min-height:36px}
 .active #search{margin:12px 0}
 .active .search{padding:6px 8px;gap:5px}
-.cases,.pairgrid{grid-template-columns:1fr;gap:10px}.pairgrid{gap:0}
-.panel,.case,.choices{padding:16px;border-radius:12px;margin-bottom:12px}
-.case{margin:0}.case b{margin:11px 0 4px}
+.cases,.pairgrid{grid-template-columns:minmax(0,1fr);gap:12px}.pairgrid{gap:0}
+.panel,.case,.choices{padding:var(--inset);border-radius:12px;margin-bottom:12px}
+.case{margin:0}.case b{margin:8px 0 4px}
 .fold{padding-block:0}
 #wallet .entry{display:grid;grid-template-columns:1fr;padding:8px}
-.profile{padding-bottom:12px}
-.profile .stamp{display:none}
-.risk{grid-template-columns:39% minmax(0,1fr);gap:12px;padding:19px 0}
-.verdict{font-size:22px;gap:6px}.verdict .icon{width:20px;height:20px}
-.reason{font-size:13px;line-height:1.4}
-.digits b{font-size:clamp(30px,8.5vw,46px)}
-.digits small{font-size:12px}.digits{top:33%}
-.score-cap{font-size:9px;letter-spacing:0;margin-top:5px}
-.sensitivity{padding:6px;font-size:12px;gap:2px;min-height:36px}
-.sensitivity b{font-size:12px;margin:0}
-#ledger{padding-top:16px}#ledger h2{font-size:17px}
-#ledger .over{font-size:10px;letter-spacing:0}
-.evidence button{gap:8px;font-size:13px;padding:12px 0}
-.evidence .obs{font-size:11px}.profile .stamp{display:block;font-size:11px;text-align:left}.profile .stamp br{display:none}.profile .stamp .mono{font-size:11px;margin-right:8px}.stop #ledger{padding-top:0;border-top:0}
-.points{font-size:12px;min-width:32px;padding:3px 5px}
-.e-detail{padding:10px}.e-detail dl{grid-template-columns:1fr;gap:2px}.e-detail dd{margin-bottom:6px}
-.match .mono{font-size:13px}.match .tools{width:100%}
+.evidence button{gap:8px;font-size:var(--small);padding:12px 0}
+.evidence .obs{font-size:var(--meta)}.profile .stamp br{display:none}.stop #ledger{padding-top:0;border-top:0}
+.points{min-width:36px;padding:4px}
+.e-detail{padding:12px}.e-detail dl{grid-template-columns:1fr;gap:2px}.e-detail dd{margin-bottom:6px}
+.match .mono{font-size:var(--small)}.match .tools{width:100%}
 .match .tools .btn{flex:1}.match .flex{gap:8px}
-#stories .sectionhead a{font-size:12px}
+#stories .sectionhead a{font-size:var(--meta)}
 .entry .ghost,.actiongroup>*{min-height:44px}
 }
 @media(max-width:425px){
-header nav{gap:12px}header nav .marketLink{display:none}
-#art{top:18px}#intro p{margin-top:22px}
-#ledger .rail{margin:7px 0}.dot{width:7px;height:7px}
-.gate .mark{width:30px;height:30px}.badge{font-size:11px}
+header nav .marketLink{display:none}
+
+#ledger .rail{margin:10px 0}.dot{width:7px;height:7px}
+.gate .mark{width:30px;height:30px}
 }
 @media(max-width:360px){
-#art{display:none}.examples span{display:none}.risk{grid-template-columns:1fr}.dial{max-width:160px}
-.digits{top:42%}.evidence .obs{display:none}.evidence .points{margin-left:auto}
+#art{display:none}.examples span{display:none}.evidence .obs{display:none}.evidence .points{margin-left:auto}
 }
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-#policy{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 12px;font-size:14px;padding:12px 14px;border-radius:10px;background:var(--raised);margin-bottom:15px}
-#policy b{color:var(--tone)}
-#policy span{font-size:13px;color:var(--pale)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .e-detail dd{white-space:pre-wrap}
+button,input,select,textarea{font-variant-numeric:lining-nums tabular-nums}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+#verdict :is(details,section,article):focus-visible,#patrol:focus-visible,#api:focus-visible,#wallet:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+body:has(dialog[open]){overflow:hidden}
+#commands{margin-left:auto;gap:10px;padding:6px 10px;font-size:var(--small);min-height:38px;color:var(--pale);background:#ffffff04}
+kbd{display:inline-block;padding:3px 6px;background:#222e36;border:1px solid #37444e;border-radius:5px;font-family:var(--mono);font-size:var(--meta);line-height:16px}
+#palette{width:min(580px,93%);margin:12dvh auto auto;padding:0;border:1px solid #43535b;box-shadow:0 20px 90px #000a;max-height:78dvh}
+#palette[open]{display:flex;flex-direction:column;animation:sweep .16s ease-out}
+#palette::backdrop{background:#0009;backdrop-filter:blur(4px)}
+.command-field,[data-command]{display:flex;align-items:center;gap:12px;padding:12px 16px}
+.command-field{border-bottom:1px solid var(--line)}
+#command-close{padding:5px 9px;min-height:34px}
+#command-list{overflow:auto;padding:8px;overscroll-behavior:contain}
+[data-command]{border-radius:8px;cursor:pointer;color:var(--pale);font-size:var(--body)}
+[data-command] span{flex:1;min-width:0}
+[data-command]:hover{background:var(--raised)}
+[data-command][aria-selected=true]{background:#17362f;color:var(--mint)}
+[data-command]:not([aria-selected=true]) .icon:last-child{visibility:hidden}
+.command-keys{border-top:1px solid var(--line);padding:12px 17px;font-size:var(--meta)}
+.sources,.measurements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:0 16px}
+.measurements{grid-template-columns:repeat(3,minmax(0,1fr))}
+.measurements .panel{padding:16px;margin-bottom:0;background:#0b1116}
+.sources summary{min-height:52px;flex-wrap:nowrap;gap:8px}
+.sources summary:after{flex:none;margin-left:5px}
+.sources summary .icon{color:var(--mint)}
+.sources:has(>details[open]):has(>details:not([open])){grid-template-columns:minmax(0,1fr)}
+.sources details[open]>*:not(summary){animation:sweep .18s ease-out}
+.sources .signal.gold{background:#ffbf6014}
+.sources .clocks li{align-items:center}
+.sources .clocks .age{margin-left:auto}
+.sources .clocks .mono{margin-left:auto}
+@media(min-width:961px){
+ .sources details[open]{scroll-margin-top:16px}
+ .sources .clocks li{gap:4px 16px}
+}
+.signal{font-weight:500;margin-left:auto;padding:4px 8px;background:#ffffff09;border-radius:5px;text-align:right;font-size:var(--meta);line-height:16px}
+.signal:not(.gold){color:var(--pale)}
+@media(min-width:861px) and (max-width:1180px){
+ .network,.network .muted,#commands span{display:none}
+ header .frame{gap:15px}header nav{gap:15px}
+ .finding{padding:16px 20px}
+ .actiongroup>*{font-size:var(--small);padding:9px}
+ .risk{grid-template-columns:minmax(0,43%) minmax(0,1fr)}
+ .ledger-grid{gap:24px}
+}
+@media(max-width:1250px){.network .muted{display:none}}
+@media(max-width:960px){
+ #commands span,.network{display:none}
+ header nav{margin-left:0}
+ .ledger-grid{grid-template-columns:minmax(0,1fr);gap:16px}
+ .sources,.measurements{grid-template-columns:minmax(0,1fr)}
+ .measurements{gap:12px}
+}
+@media(max-width:860px){
+ .risk{grid-template-columns:42% minmax(0,1fr)}
+ .finding{padding:16px}
+ .actiongroup>*{font-size:var(--small)}
+ header nav .marketLink{display:none}
+ header .frame{gap:14px}
+}
+@media(max-width:710px){
+ header .frame{gap:9px}
+ #commands{padding:5px 8px;gap:4px;min-height:40px}
+ header nav a[href="#api"]{display:none}
+ .brand{margin-right:auto}#commands{margin-left:0}
+ .active .field input,.entry input,.field input{font-size:var(--subhead)}
+ .profile .address{gap:4px}
+ .profile .iconbtn{min-height:32px;min-width:32px}
+ .sources summary>span{min-width:0}
+ .signal{max-width:42%}
+ .flag summary{flex-wrap:nowrap}
+ .instrument{padding:0;border-radius:15px}
+ .instrument .profile{gap:4px}
+ .profile>.flex{flex-wrap:nowrap}
+ .profile .stamp{width:100%;display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center;text-align:left}
+ .risk{grid-template-columns:minmax(0,1fr)}
+ .meter,.withheld{padding:12px 8px}
+ .dial{max-width:216px}
+ .dial svg text{font-size:22px}
+ .digits b{line-height:36px}
+ .sensitivity{padding:4px 8px}
+ .finding{margin:0 var(--inset);padding:12px 0 8px;border:0;border-top:1px solid var(--line)}
+ .seal-row{margin-bottom:12px}
+ .seal{font-size:var(--subhead);border-width:2px}
+ .actiongroup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+ .actiongroup .btn{grid-column:1/-1}
+ .actiongroup>*{padding:8px 4px}
+ .routes{justify-content:space-between;gap:4px;margin:4px 0 0}
+ .routes a,.routes .text{font-size:var(--meta);min-height:42px}
+ .measurements .panel{padding:12px}
+ .e-detail dl>*{min-width:0}
+
+}
+@media(max-width:480px){header nav a[href="#wallet"]{display:none}.profile .stamp a{font-size:inherit}}
+@media(max-width:360px){#commands kbd{display:none}}
 .e-detail dd,.next code{overflow-wrap:anywhere;min-width:0}
-.next code{display:block;padding:10px 0;font-size:12px;color:var(--mint)}
+.next code{display:block;padding:10px 0;font-size:var(--meta);color:var(--mint)}
 </style>
 <link rel="stylesheet" href="/static/patrol.css">
 </head>
@@ -326,11 +449,14 @@ header nav{gap:12px}header nav .marketLink{display:none}
 <a class="brand" href="/" aria-label="TailCheck Agent home"><svg aria-hidden="true" width="35" height="36" viewBox="0 0 36 36"><path fill="#30ad86" d="M2 8 16 1l10 5-5 5-5-2-7 4v9l7 5 13-12v7L16 35 2 26z"/><path fill="#76ffd0" d="m2 8 14 7L34 1v9L16 24 2 17z"/></svg>TailCheck <span class="over">Agent</span></a>
 <nav aria-label="Main navigation">
 <a href="#q" class="current"><i data-icon="scan"></i>Token check</a>
+<a href="#preflight">Preflight</a>
+<a href="#alerts">Alerts</a>
 <a href="#patrol"><i data-icon="clock"></i>Patrol</a>
-<a href="#wallet"><i data-icon="wallet"></i>Wallet triage</a>
+<a href="#wallet"><i data-icon="wallet"></i>Wallet</a>
 <a href="#market-panel" class="marketLink"><i data-icon="market"></i>Markets</a>
 <a href="#api"><i data-icon="api"></i>API &amp; MCP</a>
 </nav>
+<button id="commands" class="ghost" title="Commands (⌘ K or Ctrl K)" aria-haspopup="dialog" aria-controls="palette" aria-keyshortcuts="Meta+k Control+k" aria-label="Open commands · Command or Control K"><i data-icon="search"></i><span>Commands</span> <kbd>⌘ K</kbd></button>
 <div class="network flex"><svg width="17" height="15" viewBox="0 0 17 15" aria-hidden="true"><defs><linearGradient id="sol" x2=".3" y2="1"><stop stop-color="#55f6c1"/><stop offset="1" stop-color="#a178f6"/></linearGradient></defs><path d="M3 1h14l-3 3H0ZM0 6h14l3 3H3ZM3 11h14l-3 3H0Z" fill="url(#sol)"/></svg>Solana <span class="inline muted"><i data-icon="lock"></i>Read-only</span></div>
 </div></header>
 <main class="frame">
@@ -355,7 +481,13 @@ header nav{gap:12px}header nav .marketLink{display:none}
  <g id="cross" stroke="#71bfa7" opacity=".65"><path d="M-5 0H5M0-5V5"/></g>
 </defs>
 <ellipse cx="291" cy="244" rx="271" ry="236" fill="url(#glow)"/>
-<g transform="translate(298 176)">
+<g transform="translate(288 236)" fill="none" stroke="#7befbe">
+ <circle r="206" opacity=".45" stroke-width="18" stroke-dasharray="1.6 6.49"/>
+ <circle r="223" opacity=".4" stroke-dasharray="3 55.4" stroke-width="9"/>
+ <path d="M-230 0H-186M230 0H186M0-230V-186M0 230V186"/>
+ <circle r="188" opacity=".3"/>
+</g>
+<g transform="translate(288 174) scale(.76)">
  <g stroke="#296451" stroke-width="1" fill="none"><path d="M-218 174-2 294 215 173M-208 148V-10L-9-122M207 148V-10L9-122" stroke-dasharray="3 5"/>
  <path d="M-256 88h77L0 188 180 88h58M-256 88l-21 14M-232-5h54M183 0h43M0 112v191"/>
  </g>
@@ -377,8 +509,8 @@ header nav{gap:12px}header nav .marketLink{display:none}
  <g fill="#6eeabe"><rect x="-241" y="-135" width="6" height="6"/><rect x="227" y="-124" width="6" height="6"/><rect x="217" y="209" width="6" height="6"/><rect x="-235" y="202" width="6" height="6"/></g>
 </g></svg></div>
 <div class="over inline"><i data-icon="scan"></i>Solana token risk</div>
-<h1>Check a token.<br><span class="green">Trace the risk.</span></h1>
-<p>See what drives a risk score, what’s missing, and when there’s too little evidence for a verdict.</p>
+<h1>Get a verdict.<br><span class="green">Trace every point.</span></h1>
+<p>Check a mint against CoinGecko evidence. See whether the on-chain record agrees and what could pause a research draft.</p>
 </section>
 <section id="search" aria-label="Token search">
 <form id="f" class="search">
@@ -387,19 +519,67 @@ header nav{gap:12px}header nav .marketLink{display:none}
 <button class="btn" id="go">Check token <i data-icon="arrow"></i></button>
 </form>
 <div class="examples flex" id="examples"><span>Try a mint</span>
-<a class="chip" style="--dot:#ffab5b" href="/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&amp;auto=1">BONK</a>
-<a class="chip" style="--dot:#69e3b0" href="/?q=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&amp;auto=1">JUP</a>
-<a class="chip" style="--dot:#9984fb" href="/?q=4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R&amp;auto=1">RAY</a>
-<a class="chip" style="--dot:#edaeb6" href="/?q=EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm&amp;auto=1">WIF</a>
+<a class="chip" href="/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&amp;auto=1">BONK</a>
+<a class="chip" href="/?q=JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN&amp;auto=1">JUP</a>
+<a class="chip" href="/?q=4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R&amp;auto=1">RAY</a>
+<a class="chip" href="/?q=EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm&amp;auto=1">WIF</a>
 </div></section>
+<div class="patrol-strip small" aria-label="Last recorded activity">
+ <a href="#patrol" id="patrol-time">Patrol · unknown</a>
+ <a href="#patrol" id="patrol-roster">Watchlist · unknown</a>
+ <a href="#alerts" id="patrol-alerts">Alerts · unknown</a>
+</div>
+<details class="panel fold" id="preflight">
+<summary><i data-icon="layers"></i>Trade preflight <span class="signal">Size · spread · draft pause</span></summary>
+<p class="small muted">Check a full mint at a specific USD size. Research only. No wallet connection, trade or quote.</p>
+<form id="flight-form">
+<label>Solana mint<input id="flight-mint" maxlength="44" placeholder="Paste the full mint" required autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+<label>Size in USD<input id="flight-amount" type="number" step="any" inputmode="decimal" max="1000000000000" placeholder="Enter amount" required></label>
+<button class="btn" id="flight-go">Run preflight <i data-icon="arrow"></i></button>
+</form>
+<div class="row small"><button id="flight-bonk" class="text">Use BONK mint</button><span id="flight-status" role="status"></span><button id="flight-cancel" class="text" hidden>Cancel</button></div>
+<div id="flight-result" tabindex="-1"></div>
+</details>
+<details class="panel fold" id="draft">
+<summary><i data-icon="branch"></i>Unsigned swap draft <span class="signal">Sell to USDC · Simulate only</span></summary>
+<p class="small gold" id="draft-previous" hidden></p>
+<p class="small muted" id="draft-intro">We check the mint again. Only a research-ready result sends your public address, mint and amount to Jupiter for a USDC order, then the unsigned transaction to Solana mainnet for simulation. No wallet connection, signing or broadcast.</p>
+<form id="draft-form" autocomplete="off" hidden>
+<label>Sell mint<input id="draft-mint" placeholder="Full Solana mint" required autocapitalize="none" spellcheck="false"></label>
+<label>Atomic amount<input id="draft-amount" inputmode="numeric" placeholder="Whole digits" required></label>
+<label>Public wallet address<input id="draft-wallet" placeholder="Public address only" required autocapitalize="none" spellcheck="false"></label>
+<button class="btn" id="draft-go">Check &amp; simulate</button>
+</form>
+<div class="row small"><span class="muted" id="draft-units">Use base units, e.g. 1 token with 6 decimals is 1000000. Never enter a private key.</span>
+<button hidden class="text" id="draft-cancel">Cancel</button></div>
+<p class="small gold" role="status" id="draft-state">Draft controls unavailable until the local script loads.</p>
+<div id="draft-result" tabindex="-1"></div>
+</details>
 <div id="out" tabindex="-1"></div>
 <section id="stories" aria-label="Examples">
 <div class="row sectionhead"><h2 class="over">Example checks</h2><a class="inline muted small" href="#wallet">Try wallet triage <i data-icon="chev"></i></a></div>
 <div class="cases">
 <a class="case" style="--c:var(--mint)" href="/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&amp;auto=1"><div class="flex"><span class="mark"><i data-icon="layers"></i></span><span class="over">Bonk · Mint</span><span class="arrow"><i data-icon="ext"></i></span></div><b>Follow the evidence</b><p>Trace BONK’s risk signals back to their sources and check for public notices.</p></a>
-<a class="case" style="--c:var(--sky)" href="/?q=PEPE&amp;mode=ticker&amp;auto=1"><div class="flex"><span class="mark"><i data-icon="branch"></i></span><span class="over">Pepe · Exact ticker</span><span class="arrow"><i data-icon="ext"></i></span></div><b>Spot a name clash</b><p>Compare Solana mints that share a ticker before choosing which one to check.</p></a>
-<a class="case" style="--c:var(--lilac)" href="/?demo=1&amp;case=refusal"><div class="flex"><span class="mark"><i data-icon="stop"></i></span><span class="over">Synthetic · Offline</span><span class="arrow"><i data-icon="ext"></i></span></div><b>See a refusal</b><p>Remove pool data from a sample and see exactly why scoring stops.</p></a>
+<a class="case" style="--c:var(--mint)" href="/?q=PEPE&amp;mode=ticker&amp;auto=1"><div class="flex"><span class="mark"><i data-icon="branch"></i></span><span class="over">Pepe · Exact ticker</span><span class="arrow"><i data-icon="ext"></i></span></div><b>Spot a name clash</b><p>Compare Solana mints that share a ticker before choosing which one to check.</p></a>
+<a class="case" style="--c:var(--mint)" href="/?demo=1&amp;case=refusal"><div class="flex"><span class="mark"><i data-icon="stop"></i></span><span class="over">Synthetic · Offline</span><span class="arrow"><i data-icon="ext"></i></span></div><b>See a refusal</b><p>Remove pool data from a sample and see exactly why scoring stops.</p></a>
 </div></section>
+<section class="panel" id="alerts">
+<div class="row"><h2 class="inline"><i data-icon="notice"></i>Alert inbox</h2>
+<div class="tools small"><a href="/api/alerts.rss">RSS ↗</a><a href="/api/alerts">JSON feed ↗</a>
+<button class="ghost" id="alert-refresh"><i data-icon="refresh"></i>Refresh</button></div></div>
+<p class="small muted">Changes and errors from recorded patrols. Subscribe in a feed reader for updates.</p>
+<div id="alert-rows"></div><p class="small muted" role="status" id="alert-status"></p>
+<button id="alert-more" class="text" hidden>Earlier alerts ↓</button>
+</section>
+<section class="panel" id="wallet">
+<div><h2 class="inline"><i data-icon="wallet"></i>Wallet triage &amp; patrol</h2><p class="muted small">Check up to three of the largest priced non-major holdings. No connection or signature. <a href="/?wallet=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs">Recheck a public wallet →</a></p></div>
+<form id="wallet-form" class="entry"><input id="wallet-address" aria-label="Public Solana wallet address" maxlength="44" required placeholder="Public Solana wallet address" spellcheck="false" autocomplete="off" autocapitalize="none"><button class="ghost" id="wallet-go">Check wallet <i data-icon="arrow"></i></button></form>
+<div class="enroll"><div><h3>Patrol priced holdings</h3>
+<p class="muted small">Adds non-major mints to the <a href="#patrol">public list</a> in descending USD value. Up to 300 balance rows. Excludes SOL, USDC and USDT. The list stores mints only. Anyone can view or remove them.</p>
+<p id="wallet-cap" class="mono">Checking shared capacity…</p></div>
+<button type="button" class="btn" id="wallet-enroll" disabled>Add wallet mints to patrol</button></div>
+<div id="enrollment" role="status" class="small"></div>
+</section>
 <section class="panel" id="patrol" aria-labelledby="patrol-title">
 <div class="row"><h2 id="patrol-title" class="inline"><i data-icon="clock"></i>Watchlist &amp; patrol</h2>
 <button id="watch-refresh" class="ghost"><i data-icon="refresh"></i>Refresh records</button></div>
@@ -423,18 +603,21 @@ header nav{gap:12px}header nav .marketLink{display:none}
 </div>
 </div>
 </section>
-<section class="panel" id="wallet">
-<div><h2 class="inline"><i data-icon="wallet"></i>Wallet triage</h2><p class="muted small">Check up to three of the largest priced non-major holdings. No connection or signature. <a href="/?wallet=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs">Recheck a public wallet →</a></p></div>
-<form id="wallet-form" class="entry"><input id="wallet-address" aria-label="Public Solana wallet address" maxlength="44" required placeholder="Public Solana wallet address" spellcheck="false" autocomplete="off" autocapitalize="none"><button class="ghost" id="wallet-go">Check wallet <i data-icon="arrow"></i></button></form>
-</section>
 <details id="api" class="panel fold"><summary><i data-icon="api"></i>For agents · API &amp; MCP</summary>
 <p>Request a verdict by mint. A refusal returns a null score.</p><code id="api-example"></code>
 <p>MCP over stdio · call <b>tailcheck_verdict</b> with a mint, <b>tailcheck_wallet</b> with a public address, or <b>tailcheck_health</b> for status.</p>
-<p>Set <code>TAILCHECK_API_BASE</code> to this upgraded server for <b>tailcheck_watchlist</b> and <b>tailcheck_changes</b> with a full mint. All tools are read-only.</p>
+<p>Set <code>TAILCHECK_API_BASE</code> to this upgraded server for <b>tailcheck_watchlist</b>, <b>tailcheck_changes</b>, <b>tailcheck_alerts</b> and <b>tailcheck_preflight</b> with mint and amount_usd. All tools are read-only.</p>
 <nav><a href="/llms.txt">Agent API</a><a href="/api/openapi.json">OpenAPI</a><a href="https://github.com/Darkernity/tailcheck-agent#mcp-over-stdio">MCP setup ↗</a><a href="/?demo=1">Synthetic sample</a></nav></details>
 <details id="market-panel" class="panel fold"><summary><i data-icon="market"></i>Solana markets by market cap</summary><div id="markets" aria-live="polite"></div></details>
-<footer>Data by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>. TailCheck calculates its own risk scores independently of CoinGecko ratings. Read-only research. No trades or financial advice.</footer>
+<footer><a href="https://github.com/Darkernity/tailcheck-agent/issues" rel="noopener noreferrer" target="_blank">Give feedback ↗</a> · Data by <a href="https://www.coingecko.com/en/api">CoinGecko API</a>. TailCheck calculates its own risk scores independently of CoinGecko ratings. Read-only research. No trades or financial advice.</footer>
 </main>
+<dialog id="palette" aria-label="Commands">
+ <div class="command-field"><i data-icon="search"></i>
+ <input id="command-query" aria-label="Find commands or check a token" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="command-list" placeholder="Find a command or paste a mint" maxlength="120" autocomplete="off" spellcheck="false" autocapitalize="none" autofocus>
+ <button id="command-close" class="ghost" aria-label="Close commands">Esc</button></div>
+ <div id="command-list" role="listbox" aria-label="Available commands"></div>
+ <div class="command-keys mono muted">↑ ↓ Navigate &nbsp; ↵ Select &nbsp; Esc Close</div>
+</dialog>
 <dialog id="manual" aria-labelledby="manual-title"><h2 id="manual-title">Select and copy</h2><textarea rows="9" id="fallback" readonly aria-label="Text to copy"></textarea><form method="dialog"><button class="ghost">Close</button></form></dialog>
 <div id="feedback" role="status"></div>
 <dialog id="remove-watch" aria-labelledby="remove-title"><h2 id="remove-title">Remove for everyone?</h2>
@@ -487,7 +670,7 @@ function conclusion(d){
  return [d.demo?'TailCheck · SYNTHETIC OFFLINE EXAMPLE':'TailCheck · Powered by CoinGecko API · https://www.coingecko.com/en/api',
   `${d.token.name||'Token'} (${d.token.symbol||'—'}) · ${d.mint}`,
   `${d.verdict} · ${d.refused?'No score':d.risk_score+'/100 · sensitivity '+interval(d)+' · optional checks '+coverage(d)}`,
-  (d.replay?'Historical replay · ':'')+(d.decision?.state||'Decision unavailable')+' · '+(d.decision?.allow_research_draft?'Research only':'Draft paused'),
+  (d.replay?'Historical replay · ':'')+(d.decision?.state||'Decision unavailable')+' · '+(d.decision?.allow_research_draft&&d.decision?.pause===false?'Research only':d.decision?.pause?'Draft paused':'Draft status unknown'),
   reason(d),d.refused?'':drivers(d),
   d.public_notice?'CoinGecko notice · '+String(d.public_notice).replace(/<[^>]*>/g,''):'',
   d.gaps.length?'Gaps · '+d.gaps.map(readable).join(' / '):'',
@@ -501,22 +684,93 @@ function ratio(amount,reserve){
  if(!Number.isFinite(p))return 'Amount out of range';
  return (p<.01?'<0.01':p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}))+'% of reserve';
 }
-function rpcPanel(r){
- if(!r)return '';
- if(r.status==='disabled')return '<p class="muted small">The operator disabled the Solana RPC check.</p>';
- const fields={mint_authority:'Mint authority',freeze_authority:'Freeze authority',supply:'Supply · base units',decimals:'Decimals',program:'Program'};
+const rpcFields={mint_authority:'Mint authority',freeze_authority:'Freeze authority',supply:'Raw supply · base units',decimals:'Decimals',program:'Program'};
+function comparisonRows(r,d){
+ const gecko={decimals:d?.token?.decimals};
+ for(const k of ['mint_authority','freeze_authority']){
+  const value=authority(d?.metrics?.[k]?.value);
+  if(value!=='UNVERIFIED')gecko[k]=value.toLowerCase();
+ }
+ return Object.entries(rpcFields).map(([key,name])=>{
+  const pair=r?.comparisons?.[key];
+  const rpc=r?.status==='ok'?pair?.rpc:null;
+  const cg=pair?pair.coingecko:gecko[key];
+  const state=rpc!=null&&cg!=null&&['match','mismatch'].includes(pair?.status)?pair.status:'unknown';
+  return {name,state,rpc,cg};
+ });
+}
+function rpcLabel(r){
+ if(r?.status!=='ok')return 'RPC '+(r?.status?readable(r.status):'unknown');
+ const rows=comparisonRows(r);
+ const conflicts=rows.filter(v=>v.state==='mismatch').length;
+ const matches=rows.filter(v=>v.state==='match').length;
+ return conflicts?conflicts+(conflicts===1?' mismatch':' mismatches'):matches?matches+' matched · '+(rows.length-matches)+' unknown':'Unknown';
+}
+function rpcPanel(r,d){
+ const rows=comparisonRows(r,d),ok=r?.status==='ok';
+ const symbols={match:'=',mismatch:'≠',unknown:'?'};
+ const value=v=>v==null?'<span class="muted">Unknown</span>':esc(v);
  return `<div class="rpc">
- <p class="small muted">getAccountInfo · finalized · ${esc(at(r.fetched_at))}${r.slot!=null?' · slot '+esc(r.slot):''}</p>
- ${r.status!=='ok'?`<p class="warn">RPC ${esc(readable(r.status))}. The chain values are unknown. The score uses CoinGecko evidence alone.</p>`:''}
- ${r.comparisons?`<table aria-label="CoinGecko and Solana mint comparison"><thead><tr><th>Field</th><th>Solana RPC</th><th>CoinGecko</th><th>Result</th></tr></thead>
- <tbody>${Object.entries(fields).map(([k,title])=>{
-  const v=r.comparisons[k]||{};
-  return `<tr><th scope="row">${title}</th><td>${esc(v.rpc??'Unknown')}</td><td>${esc(v.coingecko??'Unknown')}</td>
-  <td class="${v.status==='match'?'green':v.status==='mismatch'?'down':'muted'}">${esc(v.status||'unknown')}</td></tr>`;
- }).join('')}</tbody></table>`:''}
- ${r.owner?`<p class="mono muted">Program owner · ${esc(r.owner)}</p>
+ <p class="small muted">${r?.status==='disabled'?'The operator disabled the Solana RPC check.':!r?'No RPC record in this report.':
+ `getAccountInfo · ${ok?'finalized':'RPC '+esc(readable(r.status))} · ${r.fetched_at?esc(at(r.fetched_at)):'Fetch time unknown'}${r.slot!=null?' · slot '+esc(r.slot):''}`}
+ ${ok?'':'Chain values are unknown.'} RPC adds no points.</p>
+ <div class="duel"><div class="sides"><b>CoinGecko</b><span class="over">vs</span><b>Solana RPC</b></div>
+ ${rows.map(v=>`<div class="pair is-${v.state}" data-result="${v.state}"><div class="pair-name">${v.name}</div>
+ <div class="sides"><span>${value(v.cg)}</span><strong><i aria-hidden="true">${symbols[v.state]}</i>${v.state}</strong><span>${value(v.rpc)}</span></div></div>`).join('')}</div>
+ ${r?.owner?`<p class="mono muted">Program owner · ${esc(r.owner)}</p>
  <p class="muted small">Extensions · ${esc(r.extensions?.join(', ')||(r.extensions?'None reported':'Unknown'))}</p>`:''}
- <p class="muted small">Only exact, comparable values can match. CoinGecko’s raw total supply is separate from normalized supply. These records may come from different times.</p></div>`;
+ <p class="muted small">Only exact, comparable fields can match. Normalized supply cannot replace base units. Sources may cover different times.</p></div>`;
+}
+const sourceNames={token:'Token',pools:'Pools',info:'Token info',top_10:'Top 10',top_holders:'Top holders',listing:'Listing'};
+function sourceTimes(d){
+ const end=Date.parse(d.as_of);
+ return Object.entries(sourceNames).map(([key,name])=>{
+  const raw=d.source_updates?.[key];
+  const ms=typeof raw==='string'&&/(Z|[+-]\d\d:\d\d)$/i.test(raw)?Date.parse(raw):NaN;
+  return {key,name,ms,known:Number.isFinite(ms)&&ms<=end};
+ }).sort((a,b)=>Number(b.known)-Number(a.known)||(a.known?a.ms-b.ms:0));
+}
+function freshness(d){
+ const age=ms=>{
+  const seconds=Math.floor((Date.parse(d.as_of)-ms)/1000);
+  return seconds<60?seconds+'s':seconds<3600?Math.floor(seconds/60)+'m':seconds<86400?Math.floor(seconds/3600)+'h':Math.floor(seconds/86400)+'d';
+ };
+ return `<p class="muted small">Source updates at report time · ${esc(at(d.as_of))}. Oldest first. A new fetch can return old data.</p>
+ <ol class="clocks">${sourceTimes(d).map(({key,name,ms,known})=>{
+  const clock=d.source_clocks?.[key];
+  const future=Number.isFinite(ms)&&ms>Date.parse(d.as_of);
+  return `<li class="${known?'known':''}"><b>${name}</b>
+   <span class="mono">${known?esc(at(new Date(ms).toISOString())):future?'Unknown · after report':'Unknown'}</span>
+   <span class="age">${known?age(ms)+' old':'—'}${clock?' · '+esc(readable(clock)):''}</span></li>`;
+ }).join('')}</ol>
+ <p class="small muted">Pools use the oldest update only when every pool has a timestamp. Unknown means freshness cannot be verified.</p>`;
+}
+function decisionTrail(d){
+ const rpc=d.solana_rpc, decision=d.decision||{}, conflicts=rpc?.conflicts||[];
+ const clocks=sourceTimes(d),known=clocks.filter(t=>t.known);
+ const changed=conflicts.map(k=>{
+  const row=rpc.comparisons?.[k];
+  return `<div>${esc(readable(k))} mismatch</div><div class="mono">CoinGecko ${esc(row?.coingecko)}<br>RPC ${esc(row?.rpc)}</div>`;
+ }).join('');
+ const checks=changed||((d.missing_mandatory?.length?d.missing_mandatory:d.gaps)||[]).map(k=>esc(readable(k))).join(' · ')||
+  (rpc?.status==='ok'?'No reported mismatch':'Comparison unknown');
+ const entry=(name,detail,flag=false)=>`<li class="${flag?'attention':''}"><b>${name}</b><div class="small">${detail}</div></li>`;
+ return `<div class="decision-trail"><h3>${decision.pause?'Why the draft paused':'Decision trail'}</h3>
+ <ol>${entry('CoinGecko updates',known.map(t=>esc(t.name)+' · '+esc(at(new Date(t.ms).toISOString()))).join('<br>')+
+  (known.length<clocks.length?(known.length?'<br>':'')+(clocks.length-known.length)+' update times unknown':''))}
+ ${entry('Solana RPC',esc(readable(rpc?.status??'unknown'))+(rpc?.slot!=null?' · slot '+esc(rpc.slot):'')+'<br>'+esc(rpc?.fetched_at?at(rpc.fetched_at):'Time unknown'))}
+ ${entry('Evidence check',checks,!!changed)}
+ ${entry(esc(readable(decision.state||'Unknown')),esc(explain(decision))+'<br>'+esc(at(d.as_of))+(d.cached?' · cached':''),decision.pause)}
+ </ol></div>`;
+}
+function sources(d){
+ const r=d.solana_rpc,unknown=sourceTimes(d).filter(t=>!t.known).length;
+ const conflict=comparisonRows(r,d).some(row=>row.state==='mismatch');
+ return `<div class="sources">
+ <details class="panel fold" id="rpc-check">
+ <summary>${icon('branch')}<span>CoinGecko vs Solana RPC</span><b class="signal ${conflict?'gold':''}">${esc(rpcLabel(r))}</b></summary>
+ ${rpcPanel(r,d)}</details>
+ <details class="panel fold" id="freshness"><summary>${icon('clock')}<span>Evidence timeline</span><b class="signal">${unknown?unknown+' unknown':'All times known'}</b></summary>${freshness(d)}</details></div>`;
 }
 function authority(v){
  return v===false||v==='no'?'REVOKED':v===true||v==='yes'?'ACTIVE':'UNVERIFIED';
@@ -534,7 +788,7 @@ function renderWallet(d){
  <h2>Wallet triage</h2><div class="mono">${esc(d.address)} ${solscan(d.address,'account')}</div>
  <p class="small muted">Powered by <a href="https://www.coingecko.com/en/api">CoinGecko API</a> · ${esc(at(d.as_of))}${d.cached?' · cached':''}. Holdings and flags can change.</p>
  ${s.count===0?'<p>CoinGecko returned no holdings for this wallet.</p>':`
- <p><b>${esc(s.count)} ${s.count===1?'holding':'holdings'}</b> · Priced total <b>${s.priced_total_usd==null?'unavailable':usd(s.priced_total_usd)}</b> · ${esc(s.unpriced_count)} unpriced</p>
+ <p><b>${esc(s.count)} ${s.count===1?'holding':'holdings'} on the first page</b> · Priced total <b>${s.priced_total_usd==null?'unavailable':usd(s.priced_total_usd)}</b> · ${esc(s.unpriced_count)} unpriced</p>
  ${d.verdicts.length?`<div class="wallet-cards">${d.verdicts.map(walletCard).join('')}</div>`:'<p class="muted">No priced non-major holdings to check.</p>'}
  <h3>Largest holdings · showing ${d.top_holdings.length} of ${esc(s.count)}</h3>
  <div class="wrap" tabindex="0"><table><thead><tr><th>Token</th><th class="r">Balance</th><th class="r">USD</th><th class="r">Share of priced total</th></tr></thead><tbody>
@@ -544,7 +798,7 @@ function renderWallet(d){
  <td class="r">${h.share==null?'—':Number(h.share).toLocaleString('en-US',{style:'percent',maximumFractionDigits:2})}</td></tr>`).join('')}
  </tbody></table></div>
  ${s.unpriced_count?'<p class="small muted">The priced total and its shares exclude unpriced holdings.</p>':''}`}
- <a href="#wallet">Check another wallet</a> · <a href="#stories">Cases</a></section>`;
+ <a href="#wallet">Patrol this wallet or check another</a> · <a href="#stories">Cases</a></section>`;
 }
 
 const icon=n=>`<svg aria-hidden="true" viewBox="0 0 24 24" class="icon"><use href="#i-${n}"/></svg>`;
@@ -606,19 +860,36 @@ function identity(d){
  ${d.demo?'':`<a class="iconbtn" aria-label="Open mint in Solscan" href="https://solscan.io/token/${key(d.mint)}" target="_blank" rel="noopener noreferrer">${icon('ext')}</a>`}</div></div></div>
  <div class="stamp muted small">${stamp(d)}</div></div>`;
 }
-const colors=['var(--mint)','var(--sky)','var(--lilac)','#f3abdf','#c4d6e8'];
+const colors=['var(--mint)','#87ddc0','#69bda7','#a5cfca'];
 function dial(d){
  const pts=d.risk_score,hi=d.score_interval?.[1];
- let ticks='';
- for(let i=0;i<=100;i++){
-  const color=i<pts?'var(--tone)':i<hi?'#886639':'#2a363e';
-  ticks+=`<path d="M120 11v${i%5===0?18:12}" stroke="${color}" stroke-width="2.4" transform="rotate(${(i-50)*2.34} 120 120)"/>`;
- }
- const needle=(n,r,color)=>`<circle cx="120" cy="11" r="${r}" fill="${color}" stroke="#10151a" stroke-width="1.8" transform="rotate(${(n-50)*2.34} 120 120)"/>`;
- return `<figure class="dial" aria-label="Risk score. Higher means more risk signals."><svg viewBox="0 0 240 183" aria-hidden="true">${ticks}
- ${hi!=null?needle(hi,4,'#f8dfba'):''}${needle(pts,5.8,'var(--tone)')}
- <g fill="#a8b7c3" font-size="11" font-family="monospace"><text x="27" y="182">0</text><text x="192" y="182">100</text></g></svg>
- <figcaption class="digits"><b>${esc(pts)}</b> <small>/ 100</small><span id="score-caption" class="score-cap" aria-live="polite">Risk score</span></figcaption></figure>`;
+ // One step = 2.4 degrees. The solid end marks the score, outlines mark the adverse case.
+ const rotate=n=>`rotate(${(n-50)*2.4} 210 192)`;
+ const arc=(start,end,r)=>{
+  const point=n=>{
+   const angle=(n-50)*Math.PI/75;
+   return [210+Math.sin(angle)*r,192-Math.cos(angle)*r].join(' ');
+  };
+  return `M${point(start)} A${r} ${r} 0 ${end-start>75?1:0} 1 ${point(end)}`;
+ };
+ const ticks=Array.from({length:101},(_,i)=>{
+  const major=i%5===0;
+  const color=i<=pts?'var(--tone)':i<=hi?'#d2dae0':'#52616b';
+  return `<path d="M210 7v${major?17:9}" stroke-width="${major?3:2}" stroke="${color}" transform="${rotate(i)}"/>`;
+ }).join('');
+ const range=hi>pts?`<path d="${arc(pts,hi,156)}" stroke="#b3c0c8" stroke-dasharray="2 4" stroke-width="12"/>
+  <circle cx="210" cy="36" r="6" stroke="#e2eaef" stroke-width="3" fill="#10171c" transform="${rotate(hi)}"/>`:'';
+ return `<div class="meter"><figure class="dial" aria-label="Risk score · higher means more risk signals">
+ <svg viewBox="0 0 420 294" fill="none" aria-hidden="true">
+  <path d="${arc(0,100,156)}" stroke="#27333e" stroke-width="11"/>
+  <g class="sweep">${ticks}${range}
+  ${pts>0?`<path class="score-arc" d="${arc(0,pts,156)}" pathLength="100" stroke="currentColor" stroke-width="11"/>`:''}
+  <circle cx="210" cy="36" r="9" fill="currentColor" stroke="#090f13" stroke-width="3" transform="${rotate(pts)}"/></g>
+  <g fill="#adbcc8" font-size="14" font-family="monospace"><text x="82" y="286">0</text><text x="313" y="286">100</text></g>
+ </svg>
+ <figcaption class="digits"><span id="score-caption" class="score-cap">Risk score</span>
+ <b>${esc(pts)}</b><small>/100</small></figcaption></figure>
+ <button class="sensitivity" id="interval" aria-controls="gaps"><span>Score interval</span><b>${esc(interval(d))}</b>${icon('chev')}</button></div>`;
 }
 function observation(e){
  const val=measuredPercent(e.observed);
@@ -658,41 +929,62 @@ function gaps(d){
  <details><summary>What could change this result?</summary>${list(d.what_would_change_my_mind)}</details></details>`;
 }
 function ledger(d){
- const adds=firstRules(d), zero=d.evidence.filter(e=>!e.points), notice=zero.filter(e=>e.rule==='public_notice'&&d.manual_review_required);
- const rest=zero.filter(e=>!notice.includes(e));
+ const adds=firstRules(d), zero=d.evidence.filter(e=>!e.points);
+ const notice=zero.filter(e=>e.rule==='public_notice'&&d.manual_review_required);
+ const rest=zero.filter(e=>!notice.includes(e)),total=adds.reduce((sum,e)=>sum+e.points,0);
  const color=i=>colors[i%colors.length];
- return `<section id="ledger"><div class="row"><h2>How the verdict formed</h2><span class="over">${d.evidence.length} rules</span></div>
- <p class="muted small">Select a rule to trace its points to the source.</p>
- ${adds.length?`<div class="rail" aria-label="Share of added points">${adds.map((e,i)=>`<button style="--n:${+e.points};--c:${color(i)}" data-segment="${i}" aria-pressed="false" aria-label="${esc(label(e.rule))}, +${+e.points} points" title="${esc(label(e.rule))} +${+e.points}"></button>`).join('')}</div>`:'<p>No risk points were added.</p>'}
- ${adds.map((e,i)=>rule(e,i,color(i))).join('')}
+ return `<section class="panel" id="ledger"><div class="row"><h2>How the verdict formed</h2><span class="over">${d.evidence.length} rules · ${esc(d.rules_version)}</span></div>
+ <div class="ledger-grid">
+ <div><p class="muted small">Select a contribution to inspect its source.</p>
+ ${adds.length?`<div class="rail" role="group" aria-label="Share of added points">${adds.map((e,i)=>`<button style="--share:${100*e.points/total}%;--c:${color(i)}" data-segment="${i}" aria-controls="rule-${i}" aria-pressed="false">
+ <span>${esc(label(e.rule))}</span><b>+${esc(e.points)}</b><i></i></button>`).join('')}</div>
+ ${total>100?'<p class="muted small">Contributions before the 100-point cap.</p>':''}`:'<p>No risk points were added.</p>'}
+ <p class="muted small">Higher scores mean more risk signals. ${esc(reason(d))}</p></div>
+ <div>${adds.map((e,i)=>rule(e,i,color(i))).join('')}
  ${notice.map((e,i)=>rule(e,adds.length+i,'var(--amber)')).join('')}
  ${rest.length?`<details class="subfold"><summary>${icon('layers')}Other rules · ${rest.length} with zero points</summary>
  ${rest.map((e,i)=>rule(e,i+adds.length+notice.length,'#aebeca')).join('')}</details>`:''}
- ${gaps(d)}</section>`;
+ ${gaps(d)}</div></div></section>`;
 }
 function bindLedger(d){
  const rules=[...document.querySelectorAll('[data-rule]')],bars=[...document.querySelectorAll('[data-segment]')];
- function select(btn){
-  const active=btn.getAttribute('aria-expanded')!=='true';
+ const scroll=(btn,block='nearest')=>btn.scrollIntoView({block,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+ function highlight(i){
+  bars.forEach((bar,n)=>{
+   bar.classList.toggle('lit',i===n);
+   rules[n].parentElement.classList.toggle('lit',i===n);
+  });
+ }
+ function select(btn,force=false){
+  const active=force||btn.getAttribute('aria-expanded')!=='true';
   for(const b of rules){
    b.setAttribute('aria-expanded',active&&b===btn);
    document.getElementById(b.getAttribute('aria-controls')).hidden=!(active&&b===btn);
   }
   for(const b of bars)b.setAttribute('aria-pressed',active&&b.dataset.segment===btn.dataset.rule);
-  const p=btn.querySelector('.points').textContent;
-  $('.rail')?.classList.toggle('picked',active);
-  $('#score-caption').textContent=active?p+' points':'Risk score';
-  $('#score-caption').style.color=active?btn.parentElement.style.getPropertyValue('--c'):'';
   if(active){
-   const r=btn.getBoundingClientRect();
-   if(r.top<0||r.bottom>innerHeight-135)btn.scrollIntoView({block:'start'});
+   const box=btn.parentElement.getBoundingClientRect();
+   if(force||box.top<0||box.bottom>innerHeight)scroll(btn.parentElement,'start');
   }
  }
  rules.forEach(b=>b.onclick=()=>select(b));
- bars.forEach((b,i)=>b.onclick=()=>{select(rules[i]);rules[i].focus({preventScroll:true})});
- $('#interval').onclick=()=>{
-  $('#gaps').open=true;$('#gaps summary').focus({preventScroll:true});$('#gaps').scrollIntoView({block:'nearest'});
- };
+ bars.forEach((b,i)=>{
+  let timer;
+  b.onpointerenter=e=>{
+   if(e.pointerType!=='mouse')return;
+   highlight(i);
+   // Keep the pointer stable if the matching row is already visible.
+   timer=setTimeout(()=>{if(b.isConnected&&b.matches(':hover'))scroll(rules[i])},210);
+  };
+  b.onpointerleave=()=>{clearTimeout(timer);highlight(-1)};
+  b.onfocus=()=>highlight(i);
+  b.onblur=()=>highlight(-1);
+  b.onclick=()=>{
+   clearTimeout(timer);select(rules[i],true);
+   rules[i].focus({preventScroll:true});
+  };
+ });
+ $('#interval').onclick=()=>jump('#gaps');
 }
 function explain(decision){
  const reasons={
@@ -703,27 +995,59 @@ function explain(decision){
   upper_bound_or_verdict:'The verdict or upper bound calls for review.',
   unresolved_checks:'Review the unresolved evidence gaps.',
   holder_time_unknown:'Check when the holder data was updated.',
-  example_policy_satisfied:'All draft checks passed. A research note may proceed.',
+  example_policy_satisfied:'All draft checks passed. A research draft may proceed. This does not authorize trading.',
   use_full_mint:'Confirm the full mint first.',choose_full_mint:'Choose a mint first.'
  };
  return (decision?.reasons||[]).map(k=>reasons[k]||readable(k)).join(' ');
+}
+function previewDraft(d){
+ const note=$('#draft-previous');
+ const stopped=d?.decision?.pause===true&&!d.demo&&!d.synthetic&&!d.replay;
+ note.dataset.mint=stopped?d.mint:'';
+ note.hidden=!stopped||d.mint!==$('#draft-mint').value||$('#draft-go').disabled||!!$('#draft-result').innerHTML;
+ if(!stopped){note.replaceChildren();return}
+ const rpc=d.solana_rpc;
+ const conflicts=(rpc?.conflicts||[]).map(readable).join(', ');
+ note.innerHTML='<b>Report paused the draft · '+esc(at(d.as_of))+(d.cached?' · cached':'')+'</b><br>'+
+  esc(explain(d.decision))+(conflicts?' Mismatch in '+esc(conflicts)+(rpc.slot!=null?' at RPC slot '+esc(rpc.slot):'')+'.':'')+
+  ' <a href="#reason-trail">Review evidence ↓</a>';
 }
 function policy(d){
  const decision=d.decision||{};
  const labels={HUMAN_REVIEW:'Human review required',INSUFFICIENT_EVIDENCE:'Evidence required',
   CONFIRM_MINT:'Confirm the full mint',RESEARCH_READY:'Research only',RETRY_REQUIRED:'Fresh evidence required'};
  const allowed=decision.allow_research_draft===true&&decision.pause===false;
- const reasons=explain(decision);
- return `<div id="policy"><b>${esc(labels[decision.state]||'Decision unavailable')} · ${allowed?'Draft eligible':'Draft paused'}</b>
- <span>${esc(reasons)}${d.gaps.length?' · '+(d.gaps.length===1?esc(readable(d.gaps[0])):d.gaps.length+' evidence gaps'):''}</span></div>`;
+ const paused=decision.pause===true;
+ const reasons=d.refused||decision.reasons?.includes('public_notice')?reason(d):explain(decision)||reason(d);
+ return `<div id="policy">
+ <div class="seal-row"><strong class="seal ${allowed?'ready':paused?'paused':''}">${allowed?icon('check')+'READY':paused?'<i aria-hidden="true"></i>PAUSED':'UNKNOWN'}</strong>
+ <span class="over">Research draft</span></div>
+ <h3>${esc(labels[decision.state]||'Decision unavailable')}</h3><p>${esc(reasons)}</p>
+ ${!decision.state&&d.manual_review_required?'<p class="small muted">No draft decision was recorded.</p>':''}</div>`;
+}
+function instrument(d){
+ const link=d.refused?['#ledger','See missing evidence']:
+  d.decision?.reasons?.includes('source_conflict')?['#rpc-check','Compare sources']:
+  d.public_notice?['#notice','Read notice']:d.gaps.length?['#gaps','Review gaps']:['#ledger','Trace rules'];
+ return `<article class="panel instrument">${identity(d)}
+ <div class="risk">
+ ${d.refused?`<div class="withheld">${icon('stop')}<h2>Score withheld</h2><p>No score or interval</p></div>`:dial(d)}
+ <div class="finding">
+ <h2 class="verdict">${icon(d.verdict==='LOWER_RISK'?'scan':'notice')}${esc(readable(d.verdict))}</h2>
+ ${policy(d)}
+ <div class="actiongroup"><a class="btn" href="${link[0]}">${link[1]} ${icon('arrow')}</a>
+ <button class="ghost" id="recheck">${icon('refresh')}${d.demo?'Replay':'Recheck mint'}</button>
+ <button class="ghost" id="copy">${icon('copy')}Copy conclusion</button></div>
+ <div class="routes">${d.demo||d.replay?'':`<button class="text" id="watch-report" data-mint="${esc(d.mint)}">${icon('clock')}View or watch this mint</button><a href="#preflight" data-preflight="${esc(d.mint)}">Check trade size ↑</a><a href="#draft" data-draft="${esc(d.mint)}">Check a swap draft ↑</a>`}
+ <a href="#next">Next steps ↓</a></div></div></div></article>`;
 }
 function nextSteps(d){
  const link=noticeUrl(d);
  const path=d.demo?'/api/demo'+(d.demo_case==='refusal'?'?case=refusal':''):'/api/verdict?q='+key(d.mint);
- return `<section class="panel next" id="next"><h2>Next steps</h2>
- ${d.public_notice?`<div class="flag"><h3 class="inline">${icon('notice')}CoinGecko public notice</h3>
+ return `<details class="panel fold next" id="next"><summary>${icon('layers')}Next steps${d.public_notice?' · CoinGecko public notice':''}</summary>
+ ${d.public_notice?`<details class="flag" id="notice"><summary class="inline">${icon('notice')}CoinGecko public notice</summary>
  <p>${esc(String(d.public_notice).replace(/<[^>]*>/g,''))}</p>
- ${link?`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Review original notice ↗</a>`:''}</div>`:
+ ${link?`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Review original notice ↗</a>`:''}</details>`:
  `<p class="muted">${d.refused?'Recheck when the required records are available.':d.manual_review_required?'Manual review required. The notice text is unavailable.':'Verify the address and review the evidence gaps before relying on this result.'}</p>`}
  ${d.demo&&d.refused?`<div class="tools"><a href="/?demo=1">Restore sample pools</a><a href="${tokenURL(bonk)}">Check BONK</a></div>`:''}
  <details class="subfold"><summary>Research policy &amp; recheck</summary>
@@ -732,19 +1056,15 @@ function nextSteps(d){
  ${d.demo?'':`<p class="small">Run the local read-only MCP client for two observations. It waits past the server cache lifetime, then checks once and exits.</p>
  <code>python3 research_client.py ${esc(d.mint)}</code>`}
  </details>
- <div class="actiongroup"><button class="btn" id="recheck">${icon('refresh')}${d.demo?'Replay':'Recheck mint'}</button>
- <button class="ghost" id="copy">${icon('copy')}Copy conclusion</button></div>
- ${d.demo||d.replay?'':`<button class="ghost" id="watch-report" data-mint="${esc(d.mint)}">${icon('clock')}View or watch this mint</button>`}
- <nav aria-label="Report actions">${d.solana_rpc?'<a href="#rpc-check">RPC comparison</a>':''}${d.demo?'':solscan(d.mint)}<a href="#wallet">Wallet triage</a><a href="#api">API &amp; MCP</a>
+ <nav aria-label="Report actions"><a href="#rpc-check">RPC comparison</a><a href="#freshness">Evidence timeline</a>${d.demo?'':solscan(d.mint)}<a href="#wallet">Wallet triage</a><a href="#api">API &amp; MCP</a>
  <a href="${path}">JSON</a><a href="#trace">Agent trace</a>${d.refused?'':'<a href="#size-panel">Sell size</a>'}<a href="#stories">Examples</a></nav>
- </section>`;
+ </details>`;
 }
 function refused(d){
  const gate=(ic,c,title,desc)=>`<div class="gate"><span class="mark ${c}">${icon(ic)}</span><div><h3 class="${c}">${esc(title)}</h3><p class="muted small">${esc(desc)}</p></div></div>`;
- return `<article class="panel stop">${identity(d)}<h2>Score withheld</h2>
+ return `<article class="panel stop">
  <div class="over gold">INSUFFICIENT_EVIDENCE</div>
  <p class="reason">Required evidence is missing or invalid. TailCheck can’t issue a score or an interval.</p>
- ${policy(d)}
  <div id="ledger">${d.missing_mandatory.map(title=>gate('stop','gold',title,'Required for scoring · missing or invalid')).join('')}
  ${gate('layers','muted','Optional rules skipped','No risk points were calculated.')}</div>
  <section id="gaps" class="flag"><h3>What would allow scoring?</h3>${list(d.what_would_change_my_mind)}
@@ -769,28 +1089,113 @@ function detail(d,v){
  <p>${reserve>0?'Largest reserve on page 1 · '+esc(d.pools[0]?.name)+' · '+usd(reserve):'No positive pool reserve on page 1.'}</p>
  <p class="small muted">Sale amount divided by reported reserve. This ratio does not estimate executable depth, slippage or proceeds.</p></section>`;
 }
+function marketPanel(m,wrap=true){
+ if(!m||!Array.isArray(m.pools))return '';
+ const fmt=(v,suffix='%',signed=false)=>Number.isFinite(v)?
+  (signed&&v>0?'+':'')+(v!==0&&Math.abs(v)<.01?v.toPrecision(2):v.toFixed(2))+suffix:'Unknown';
+ const price=x=>{
+  if(!Number.isFinite(x))return 'Unknown';
+  const digits=x.toLocaleString('en-US',{maximumSignificantDigits:8});
+  return '$'+(digits.length>16?x.toExponential(7):digits);
+ };
+ const spread=m.spread_pct,warning=m.spread_warning;
+ const rows=m.pools.slice().sort((a,b)=>(b.reserve_usd??-1)-(a.reserve_usd??-1));
+ const range=Math.max(...rows.map(r=>Math.abs(r.deviation_pct||0)),0)||1;
+ const dot=r=>Number.isFinite(r.deviation_pct)?Math.min(99,Math.max(1,50+49*r.deviation_pct/range)):null;
+ const band=Number.isFinite(spread)?`<div class="price-band" aria-hidden="true">
+ ${rows.map((r,i)=>dot(r)==null?'':`<i style="left:${dot(r)}%;top:${9+i%3*8}px"></i>`).join('')}</div>
+ <div class="row mono muted"><span>Low ${price(m.low_usd)}</span><span>Median at center</span><span>High ${price(m.high_usd)}</span></div>`:'';
+ return `${wrap?'<section class="panel" id="structure">':''}
+ <div class="row"><h2>Pool price spread</h2><span class="over">Page 1 · Unscored</span></div>
+ <div class="measures">
+ <div>(High − low) / median<strong class="${warning?'gold':''}">${fmt(spread)}</strong></div>
+ <div>Median price<strong class="median-price" tabindex="0">${price(m.median_usd)}</strong></div>
+ <div>Deepest share<strong>${fmt(m.deepest_share_pct)}</strong></div>
+ <div>Concentration · HHI<strong>${fmt(m.liquidity_hhi,'')}</strong></div></div>
+ ${band}
+ <p class="small ${warning?'gold':'muted'}">${warning==null?'Spread unknown. Two comparable prices are required.':warning?'Wide spread. Compare venues before relying on the displayed price.':'Observed spread below the warning threshold.'}
+ Warning at ${esc(m.spread_warning_pct)}% · ${esc(m.priced_count)}/${esc(m.pool_count)} prices · ${esc(m.reserve_count)}/${esc(m.pool_count)} reserves · ${esc(at(m.fetched_at))}</p>
+ ${rows.length?`<details class="venue-table"><summary>Compare ${rows.length} pools against the median</summary>
+ <div class="venue over"><span>Venue / pair</span><span>USD price</span><span>Deviation</span><span>Reserve share</span></div>
+ ${rows.map(r=>`<div class="venue"><div><b>${esc(r.dex)} · ${esc(r.name)}</b><div class="mono muted">${esc(r.address)}</div></div>
+ <span class="mono"><small>Price </small>${price(r.price_usd)}</span>
+ <div class="mono"><small>Deviation </small>${fmt(r.deviation_pct,'%',true)}
+ ${dot(r)==null?'':`<div class="deviation"><i style="left:${Math.min(50,dot(r))}%;width:${Math.abs(50-dot(r))}%"></i></div>`}</div>
+ <div class="mono"><small>Share </small>${fmt(r.share_pct)}<div class="muted">${usd(r.reserve_usd)}</div></div></div>`).join('')}
+ <p class="muted small">Center marks the unweighted median. The band uses comparable mint prices only. HHI sums squared percentage shares of reported reserves, up to 10,000. Incomplete reserves leave concentration and depth unknown. No external fair value is implied.</p></details>`:''}
+ ${wrap?'</section>':''}`;
+}
+
+function bindFlight(){
+ const form=$('#flight-form'),mint=$('#flight-mint'),size=$('#flight-amount'),status=$('#flight-status');
+ const answer=$('#flight-result'),cancel=$('#flight-cancel'),go=$('#flight-go');
+ let current;
+ function clear(){
+  current?.abort();current=null;answer.replaceChildren();status.textContent='';go.disabled=false;cancel.hidden=true;
+ }
+ form.oninput=clear;
+ $('#flight-bonk').onclick=()=>{clear();mint.value=bonk;size.focus()};
+ cancel.onclick=()=>{clear();status.textContent='Preflight cancelled.';go.focus()};
+ document.addEventListener('click',e=>{
+  const link=e.target.closest('[data-preflight]');
+  if(link){e.preventDefault();clear();mint.value=link.dataset.preflight;jump('#preflight');size.focus()}
+ });
+ if(p.get('preflight')&&!offline&&!p.get('wallet')&&!p.get('q')){
+  mint.value=p.get('preflight');jump('#preflight');
+  (validMint(mint.value)?size:mint).focus({preventScroll:true});
+ }
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(current)return;
+  clear();
+  const id=mint.value.trim(),amount=Number(size.value);
+  if(!validMint(id)){status.textContent='Use a full Solana mint.';mint.focus();return}
+  if(!Number.isFinite(amount)||amount<=0){status.textContent='Enter a positive USD amount.';size.focus();return}
+  const url='/api/preflight?mint='+key(id)+'&amount_usd='+key(amount);
+  const controller=current=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+  status.textContent='Checking evidence and pool depth…';go.disabled=true;cancel.hidden=false;
+  try{
+   const response=await fetch(url,{signal:controller.signal,cache:'no-store'}),d=await response.json();
+   if(current!==controller)return;
+   if(!response.ok)throw Error(d.error||'Preflight unavailable.');
+   if(d.mint!==id||d.amount_usd!==amount||typeof d.decision?.pause!=='boolean'||!d.impact||!d.market_structure||d.demo||
+      (!d.decision.pause&&(d.cached||d.refused||d.decision.allow_research_draft!==true||d.decision.state!=='RESEARCH_READY')))
+    throw Error('The result did not match this preflight.');
+   const x=d.impact.estimate_pct,deep=d.market_structure.deepest_pool;
+   answer.innerHTML=`<div class="flight-head">
+    <div class="row"><h2>${esc(d.token?.symbol||'Mint')} · ${esc(readable(d.verdict))} · ${d.risk_score==null?'Score withheld':esc(d.risk_score)+'/100'}</h2>
+    <b class="seal ${d.decision.pause?'paused':'ready'}">DRAFT ${d.decision.pause?'PAUSED':'READY'}</b></div>
+    <p class="mono muted">${esc(id)}</p>
+    <p>${esc(explain(d.decision))}</p><p class="small muted">Research draft only · ${d.cached?'Cached':'Uncached'} · ${esc(at(d.as_of))}</p>
+    <div class="impact"><div><div class="over">Impact estimate · ${usd(amount)}</div>
+    <strong>${Number.isFinite(x)?(x>0&&x<.01?'&lt;0.01':x.toFixed(2))+'%':'Unknown'}</strong></div>
+    <div><b>${deep?esc(deep.dex)+' · '+esc(deep.name)+' · '+usd(deep.reserve_usd)+' total reserve':'No confirmed deepest reserve'}</b>
+    <p class="muted small">${esc(d.impact.model)}</p></div></div>
+    <div class="tools small"><a href="${tokenURL(id)}">Open full verdict →</a><a href="${esc(url)}">Preflight JSON ↗</a></div></div>
+    ${marketPanel(d.market_structure,false)}`;
+   status.textContent='Preflight complete.';answer.focus({preventScroll:true});
+  }catch(error){
+   if(current!==controller)return;
+   status.textContent=controller.signal.aborted?'Timed out. Run again to retry.':
+    (error instanceof TypeError||error instanceof SyntaxError?'No usable response.':error.message)+' Draft paused. No estimate.';
+  }finally{clearTimeout(timer);if(current===controller){current=null;go.disabled=false;cancel.hidden=true}}
+ };
+}
+
 function render(d){
  const v=k=>d.metrics[k]?.value;
- const tone=d.verdict==='LOWER_RISK'?'mint':d.verdict==='CAUTION'?'amber':'red';
- const mark=d.verdict==='LOWER_RISK'?'scan':'notice';
- const scored=()=>`<article class="panel">
- ${identity(d)}
- <section class="risk">${dial(d)}<div>
- <h2 class="verdict">${icon(mark)}${esc(readable(d.verdict))}</h2>
- <p class="reason">${esc(reason(d))}${d.manual_review_required?'<a class="notice-jump" href="#next">Read notice ↓</a>':''}</p>
- <button class="sensitivity" id="interval" aria-controls="gaps"><b>${esc(interval(d))}</b> Score interval ${icon('chev')}</button>
- </div></section>
- ${d.solana_rpc?.conflicts?.length?'<p class="warn">RPC disagrees with CoinGecko. <a href="#rpc-check">Review differences</a>. RPC is unscored.</p>':''}
- ${policy(d)}
- ${ledger(d)}
- <p class="muted small">Higher scores mean more risk signals. ${esc(d.rules_version)}</p>
- </article>`;
+ const tone=d.refused?'amber':d.verdict==='LOWER_RISK'?'mint':d.verdict==='CAUTION'?'amber':'red';
  $('#out').innerHTML=`<div id="verdict" style="--tone:var(--${tone})">
  ${d.replay?`<div class="demo-tag">Historical replay · ${esc(at(d.as_of))} · no live lookup</div>`:''}
  ${d.demo?`<div class="demo-tag"><b>SYNTHETIC OFFLINE EXAMPLE</b> · ${d.refused?'Pool records removed.':'Fictional token and market.'} No live data.</div>`:''}
- <div class="layout"><div class="primary">${d.refused?refused(d):scored()}${d.refused?'':detail(d,v)}</div>
- <aside>${nextSteps(d)}${d.refused?'':snapshot(d,v)}</aside></div>
- ${d.solana_rpc?`<section class="panel" id="rpc-check"><h2>Solana RPC · unscored</h2>${rpcPanel(d.solana_rpc)}</section>`:''}
+ ${instrument(d)}
+ <section class="panel" id="reason-trail">${decisionTrail(d)}</section>
+ ${sources(d)}
+ ${marketPanel(d.market_structure)}
+ ${d.refused?refused(d):ledger(d)}
+ ${nextSteps(d)}
+ ${d.refused?'':`<details id="measurements" class="panel fold"><summary>${icon('market')}Token snapshot, permissions &amp; sell size</summary>
+ <div class="measurements">${snapshot(d,v)}${detail(d,v)}</div></details>`}
  <div class="row small muted"><span class="mono">${esc(d.mint)}</span><a href="#q">Check another token ↑</a></div><br>
  ${d.refused?'':`<details id="pools" class="panel fold"><summary>${icon('layers')}Solana pools · ${d.pools.length} shown</summary>
  <p class="muted small">First page by reserve. A dash means no measurement. ${d.demo?'Synthetic example.':credit}</p>
@@ -807,7 +1212,12 @@ function render(d){
  <p class="mono muted">Snapshot SHA-256 · ${esc(d.snapshot_sha256)}</p></details></div>`;
  $('#copy').onclick=()=>copyText(conclusion(d)+(noticeUrl(d)?'\n'+noticeUrl(d):''),'Conclusion copied');
  $('#recheck').onclick=()=>d.demo?load('demo',d.demo_case):load('token',d.mint);
- if(!d.demo)apiExample(d.mint);
+ if(!d.demo){
+  apiExample(d.mint);
+  if(!$('#preflight').open)$('#flight-mint').value=d.mint;
+  if(!$('#draft').open&&!$('#draft-mint').value)$('#draft-mint').value=d.mint;
+  previewDraft(d);
+ }
  if(!d.refused){
   bindLedger(d);
   const size=$('#size');
@@ -829,11 +1239,11 @@ function choose(d,q){
  <div class="tools">${solscan(c.mint)}<a class="ghost" href="${tokenURL(c.mint)}">Check this mint ${icon('arrow')}</a></div></article>`).join('')}</div></section>`;
 }
 let busy=false,activeQuery=location.search;
-const sections=['#ledger','#trace','#pools','#authority','#rpc-check','#patrol','#size-panel','#gaps','#verdict','#stories','#wallet','#api','#next','#market-panel'];
+const sections=['#draft','#reason-trail','#preflight','#structure','#alerts','#notice','#freshness','#measurements','#ledger','#trace','#pools','#authority','#rpc-check','#patrol','#size-panel','#gaps','#verdict','#stories','#wallet','#api','#next','#market-panel'];
 function jump(hash){
  const element=sections.includes(hash)&&$(hash);
  if(!element||element.hidden)return false;
- if(element.tagName==='DETAILS')element.open=true;
+ for(let parent=element;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
  element.tabIndex=-1;element.focus({preventScroll:true});element.scrollIntoView();return true;
 }
 window.addEventListener('popstate',()=>{if(location.search!==activeQuery)location.reload()});
@@ -844,6 +1254,17 @@ async function load(kind,value='',mode='',anchor=''){
  const input=$(wallet?'#wallet-address':'#q');
  if(!demo&&!value){input.focus();return}
  if(!demo)input.value=value;
+ if(wallet)$('#enrollment').replaceChildren();
+ $('#preflight').open=false;
+ $('#draft').open=false;
+ $('#draft-form').oninput?.();
+ $('#draft-form').reset();
+ previewDraft(null);
+ $('#draft-form').hidden=demo||!$('#draft-form').onsubmit;
+ $('#draft-units').hidden=$('#draft-intro').hidden=demo;
+ $('#draft-state').textContent=demo?'Synthetic demo · Drafts are always blocked. No order or simulation.':'';
+ $('#flight-mint').value=!demo&&!wallet&&!mode&&validMint(value)?value:'';
+ $('#flight-form').oninput?.();
  if(!demo&&!wallet)$('#mode').value=mode;
  const query=wallet?'address='+key(value):'q='+key(value)+(mode==='ticker'?'&mode=ticker':'');
  const request=demo?'/api/demo'+(variant?'?case=refusal':''):wallet?'/api/wallet?'+query:'/api/verdict?'+query;
@@ -901,7 +1322,8 @@ async function load(kind,value='',mode='',anchor=''){
   clearInterval(timer);clearTimeout(timeout);
   controls.forEach(el=>el.disabled=false);busy=false;
   document.body.classList.remove('pending');
-  if(failed||!jump(target)){out.focus({preventScroll:true});window.scrollTo(0,0)}
+  refreshCommands();
+  if(!$('#palette').open&&(failed||!jump(target))){out.focus({preventScroll:true});window.scrollTo(0,0)}
  }
 }
 $('#f').onsubmit=e=>{e.preventDefault();load('token',$('#q').value.trim(),$('#mode').value)};
@@ -913,6 +1335,7 @@ document.addEventListener('click',e=>{
  if(busy&&href.startsWith('/?'))e.preventDefault();
  if(sections.includes(href)&&location.hash===href)jump(href);
 });
+const refreshCommands=bindCommands();
 const p=new URLSearchParams(location.search);
 const offline=p.get('demo')==='1'||p.get('fixture')==='1';
 if(offline)load('demo',p.get('case'),'',location.hash);
@@ -922,6 +1345,81 @@ else if(p.get('q')){
  if(p.get('auto')==='1')load('token',p.get('q'),$('#mode').value,location.hash);
 }
 if(!busy)jump(location.hash);
+bindFlight();
+
+function bindCommands(){
+ const dialog=$('#palette'),input=$('#command-query'),list=$('#command-list'),trigger=$('#commands');
+ const examples=[...document.querySelectorAll('#examples a')].map(a=>({
+  name:'Check '+a.textContent,icon:'scan',run:()=>load('token',new URL(a.href).searchParams.get('q'))
+ }));
+ const jumps=[
+  ['Trade preflight','#preflight','layers'],['Unsigned swap draft','#draft','branch'],['Alert inbox','#alerts','notice'],['Pool price spread','#structure','market'],
+  ['Patrol · Watchlist & history','#patrol','clock'],['API & MCP','#api','api'],
+  ['Wallet triage','#wallet','wallet'],['Example checks','#stories','layers'],
+  ['Compare RPC sources','#rpc-check','branch'],['Evidence timeline','#freshness','clock'],
+  ['Rule ledger','#ledger','layers'],['Back to verdict','#verdict','scan']
+ ];
+ let choices=[],index=0;
+ function select(i){
+  index=i;
+  Array.from(list.children).forEach((el,n)=>el.setAttribute('aria-selected',n===i));
+  const item=list.children[i];
+  if(item){input.setAttribute('aria-activedescendant',item.id);item.scrollIntoView({block:'nearest'})}
+  else input.removeAttribute('aria-activedescendant');
+ }
+ function filter(){
+  const term=input.value.trim(),query=term.toLowerCase();
+  const check={name:term?'Check “'+term+'”':'Check a token',icon:'search',
+   run:()=>{if(term)load('token',term);else{$('#q').focus();$('#q').select()}}};
+  const actions=busy?[{name:'Cancel current check',icon:'stop',run:()=>$('#cancel')?.click()}]:[
+   ...examples,
+   {name:'Offline example · Synthetic verdict',icon:'layers',run:()=>load('demo')},
+   {name:'Offline example · Score withheld',icon:'stop',run:()=>load('demo','refusal')}
+  ];
+  for(const [name,hash,icon] of jumps)if($(hash))actions.push({name,icon,run:()=>jump(hash)});
+  choices=actions.filter(a=>a.name.toLowerCase().includes(query));
+  if(!busy){
+   if(term)choices.push(check,{...check,name:'Exact ticker · '+term,run:()=>load('token',term,'ticker')});
+   else choices.unshift(check);
+  }
+  list.innerHTML=choices.map((a,i)=>`<div role="option" id="command-${i}" data-command="${i}">${icon(a.icon)}<span>${esc(a.name)}</span>${icon('arrow')}</div>`).join('')||
+   '<p class="muted">Check in progress. Clear the search for available commands.</p>';
+  select(0);
+ }
+ function run(i){
+  const choice=choices[i];if(!choice)return;
+  dialog.close();choice.run();
+ }
+ function toggle(){
+  if(dialog.open){dialog.close();return}
+  if(document.querySelector('dialog[open]'))return;
+  input.value='';dialog.showModal();filter();input.focus();
+ }
+ trigger.onclick=toggle;
+ $('#command-close').onclick=()=>dialog.close();
+ dialog.onclick=e=>{
+  const item=e.target.closest('[data-command]');
+  if(item)run(+item.dataset.command);
+  else if(e.target===dialog)dialog.close();
+ };
+ input.oninput=filter;
+ input.onkeydown=e=>{
+  if(e.isComposing||!choices.length)return;
+  if(e.key==='Enter'){e.preventDefault();run(index)}
+  if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+   e.preventDefault();select((index+(e.key==='ArrowUp'?-1:1)+choices.length)%choices.length);
+  }
+ };
+ document.addEventListener('keydown',e=>{
+  if(e.isComposing)return;
+  if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='k'){
+   e.preventDefault();if(!e.repeat)toggle();
+  }else if(e.key==='Escape'&&dialog.open){e.preventDefault();dialog.close()}
+ });
+ return ()=>{if(dialog.open)filter()};
+}
+
+
 let marketsLoaded=false;
 $('#market-panel').ontoggle=async()=>{
  if(!$('#market-panel').open||marketsLoaded||$("#market-panel").hidden)return;
@@ -940,4 +1438,5 @@ $('#market-panel').ontoggle=async()=>{
 };
 </script>
 <script src="/static/patrol.js"></script>
+<script src="/static/draft.js"></script>
 </body></html>

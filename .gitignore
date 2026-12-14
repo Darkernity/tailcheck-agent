@@ -8,3 +8,8 @@ var/
 *.db
 *.db-*
 *.db.lock
+
+chain/target/
+*keypair*.json
+anchor.json
+anchor.pending.json
