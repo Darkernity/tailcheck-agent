@@ -198,7 +198,8 @@ class Client:
             listing = {"id": d.get("id"), "name": d.get("name"), "symbol": d.get("symbol"),
                        "market_cap_rank": d.get("market_cap_rank"),
                        "categories": d.get("categories"), "public_notice": d.get("public_notice"),
-                       "preview_listing": d.get("preview_listing")}
+                       "preview_listing": d.get("preview_listing"),
+                       "last_updated": d.get("last_updated")}
         return {"mint": mint, "fetched": fetched, "endpoints": paths,
                 "token": token,
                 "pools": pools,

@@ -8,12 +8,16 @@ import urllib.parse
 import urllib.request
 from http.client import HTTPException
 
+from coingecko import is_mint
+
 PROTOCOL_VERSION = "2024-11-05"
 DEFAULT_API_BASE = "https://longtail.162-35-56-112.sslip.io"
 ROUTES = {
     "tailcheck_verdict": ("/api/verdict", "q", "Investigate a Solana mint, ticker, or CoinGecko ID."),
     "tailcheck_wallet": ("/api/wallet", "address", "Review a Solana wallet's balances and largest priced non-major holdings."),
     "tailcheck_health": ("/api/health", None, "Check TailCheck API status."),
+    "tailcheck_watchlist": ("/api/watchlist", None, "Read the shared mint list and latest patrol heartbeat."),
+    "tailcheck_changes": ("/api/changes", "mint", "Read recent observations, changes and errors for one full mint."),
 }
 RULES_DESCRIPTION = (" Read-only. Verdicts use deterministic rules and refuse to score with "
                      "INSUFFICIENT_EVIDENCE when mandatory evidence is missing.")
@@ -21,6 +25,9 @@ TOOLS = [{"name": name, "description": description + RULES_DESCRIPTION,
           "inputSchema": {"type": "object", "properties": {field: {"type": "string"}} if field else {},
                           "required": [field] if field else [], "additionalProperties": False}}
          for name, (_, field, description) in ROUTES.items()]
+# The original public deployment only has three routes. An explicit base selects the upgraded API.
+PUBLIC_TOOLS = [tool for tool in TOOLS if tool["name"] in
+                {"tailcheck_verdict", "tailcheck_wallet", "tailcheck_health"}]
 
 
 def rpc_error(request_id, code, message):
@@ -86,7 +93,7 @@ def handle_request(request, base=None):
     elif method == "tools/list":
         if "cursor" in params:
             return rpc_error(request_id, -32602, "Invalid cursor: the tools list is a single page")
-        result = {"tools": TOOLS}
+        result = {"tools": TOOLS if base or os.environ.get("TAILCHECK_API_BASE") else PUBLIC_TOOLS}
     elif method == "tools/call":
         name, args = params.get("name"), params.get("arguments", {})
         if not isinstance(name, str) or not isinstance(args, dict):
@@ -98,6 +105,8 @@ def handle_request(request, base=None):
             return rpc_error(request_id, -32602, f"Invalid arguments: expected a non-empty {field} string")
         if field is None and args:
             return rpc_error(request_id, -32602, "Invalid arguments: this tool takes no arguments")
+        if field == "mint" and not is_mint(args["mint"]):
+            return rpc_error(request_id, -32602, "Expected a full Solana mint.")
         result = call_api(path, args, base if base is not None else os.environ.get("TAILCHECK_API_BASE", DEFAULT_API_BASE))
     else:
         return rpc_error(request_id, -32601, "Method not found")

@@ -6,6 +6,7 @@ Live upstream failures are returned loudly; sample data is never substituted.
 """
 import json
 import os
+import sqlite3
 import threading
 import time
 from collections import defaultdict, deque
@@ -18,12 +19,17 @@ from urllib.parse import parse_qs, urlparse
 from coingecko import Ambiguous, Client, NotFound, UpstreamError, is_mint
 from engine import RULES_VERSION, _f, evaluate, pool_reserve, snapshot_hash
 from solana_rpc import cross_check
+from decision import decide
+from watchlist import Store, WatchError, bounded
 
 ROOT = Path(__file__).parent
 CACHE, LOCK = {}, threading.Lock()
 CACHE_TTL = int(os.environ.get("CACHE_TTL_SECONDS", "300"))
 HITS = defaultdict(deque)  # per-IP verdict and wallet calls, protects the API quota
 RATE = int(os.environ.get("RATE_LIMIT_PER_5MIN", "30"))
+WATCH_HITS = deque()
+WATCH_RATE = bounded("WATCH_WRITES_PER_5MIN", 8, 1, 100)
+WATCH_GLOBAL_RATE = bounded("WATCH_GLOBAL_WRITES_PER_5MIN", 30, 1, 500)
 MAJOR_MINTS = {  # wrapped SOL, native SOL, USDC, USDT, as used by Weekbook
     "So11111111111111111111111111111111111111112",
     "11111111111111111111111111111111",
@@ -65,25 +71,26 @@ def investigate(query, client=None, *, ticker_only=False, with_rpc=True):
         # Corroboration only. Keep the replayable CoinGecko snapshot, score,
         # refusal gates, coverage and hash independent of RPC availability.
         start = time.monotonic()
-        rpc = cross_check(mint, snap.get("info") or {})
+        rpc = cross_check(mint, snap.get("info") or {}, t)
         result["solana_rpc"] = rpc
         if rpc["status"] != "disabled":
             result["gaps"] = list(result["gaps"])
             calls.append({"tool": "solana.rpc", "endpoint": rpc["method"], "status": rpc["status"],
                           "ms": round((time.monotonic() - start) * 1000), "fetched_at": rpc["fetched_at"]})
             if rpc["status"] != "ok":
-                result["gaps"].append("Solana RPC authority check " + rpc["status"].replace("_", " "))
+                result["gaps"].append("Solana RPC mint check " + rpc["status"].replace("_", " "))
             else:
-                for field in ("mint_authority", "freeze_authority"):
+                for field, row in rpc["comparisons"].items():
                     if field in rpc["conflicts"]:
                         result["gaps"].append("Solana RPC and CoinGecko disagree on " + field.replace("_", " "))
-                    elif rpc[field] == "unknown":
+                    elif row["rpc"] is None:
                         result["gaps"].append("Solana RPC could not verify " + field.replace("_", " "))
-    return {"agent": "TailCheck Agent", "mint": mint, "as_of": now_iso(),
+    response = {"agent": "TailCheck Agent", "mint": mint, "as_of": now_iso(),
             "resolution": resolution, "token": {k: t.get(k) for k in
                 ("name", "symbol", "decimals", "coingecko_coin_id", "image_url")},
             **result, "pools": pools[:10],
             "public_notice": (snap.get("listing") or {}).get("public_notice"),
+            "notice_known": snap.get("listing") is not None,
             "snapshot_sha256": snapshot_hash(snap), "tools_called": calls,
             "report": {"summary": summary, "plan": [
                 "Resolve the input to one Solana mint (never guess a ticker)",
@@ -94,6 +101,9 @@ def investigate(query, client=None, *, ticker_only=False, with_rpc=True):
             "attribution": "Data by CoinGecko API",
             "disclaimer": "Verdict and risk score are TailCheck's own rules, not CoinGecko "
                           "fields or ratings. Not financial advice. Read-only."}
+
+    response["decision"] = decide(response)
+    return response
 
 
 def wallet_triage(address, client=None):
@@ -151,8 +161,11 @@ GET /api/verdict?q=<solana-mint|ticker|coingecko-id>
   -> JSON: mint, verdict (LOWER_RISK|CAUTION|HIGH_RISK|SEVERE_RISK|INSUFFICIENT_EVIDENCE),
      risk_score (null when refused), evidence[] with endpoint/field/fetched_at per rule,
      score_interval when scored, metrics with provenance, pools, gaps, uncertainty, what_would_change_my_mind,
-     solana_rpc (optional unscored getAccountInfo check, disabled by default),
+     solana_rpc (unscored getAccountInfo, enabled unless explicitly disabled),
      tools_called, rules_version, snapshot_sha256.
+  decision.state, decision.pause, decision.allow_research_draft and reasons are a
+  research-only example policy. An upper bound >=25, gaps or a notice block drafts.
+  cache_ttl_seconds is this server's configured TTL. served_at differs from as_of.
   409 = confirm a mint from candidates[] for fuzzy, ambiguous or truncated matches.
   truncated=true indicates more matching listings than checked.
   404 = unknown mint. 502/503 = upstream.
@@ -165,6 +178,12 @@ GET /api/wallet?address=<base58-solana-address>
   400 = invalid Solana address. 404/502/503 = upstream. 429 = rate limit.
 GET /api/demo   GET /api/demo?case=refusal
   Synthetic offline examples. The refusal case removes all pools before evaluation.
+GET /api/watchlist
+  Shared public mints, last_run (null until first patrol), interval and write availability.
+GET /api/changes?mint=<full-mint>[&before=<window>&limit=30]
+  Newest first. Includes baseline, change, no_change and error, plus next_before.
+  no_change compares report fields only. Source clocks may be unknown or unchanged.
+  Synthetic observations are explicitly marked. Errors are never scores.
 GET /api/health   GET /api/markets   GET /api/openapi.json
 Scores are TailCheck's own deterministic rules, not CoinGecko fields.
 """
@@ -176,7 +195,7 @@ OPENAPI = {"openapi": "3.0.3", "info": {"title": "TailCheck Agent", "version": "
                                      {"name": "mode", "in": "query",
                                       "description": "ticker checks up to eight exact symbol matches, ignoring coin ID priority",
                                       "schema": {"type": "string", "enum": ["ticker"]}}],
-                      "responses": {"200": {"description": "Verdict or refusal with evidence and an unscored solana_rpc check"},
+                      "responses": {"200": {"description": "Verdict or refusal with evidence[].inputs, source_updates, decision (state, pause, allow_research_draft, reasons), cached, cache_ttl_seconds, served_at and unscored solana_rpc"},
                                     "400": {"description": "Missing or invalid query or mode"},
                                     "409": {"description": "Choose a mint. truncated means more matching listings than checked."},
                                     "404": {"description": "Unknown mint"},
@@ -205,6 +224,38 @@ OPENAPI = {"openapi": "3.0.3", "info": {"title": "TailCheck Agent", "version": "
                                              "responses": {"200": {"description": "ok"}}}}}}
 
 
+MINT_PARAM = {"name": "mint", "in": "query", "required": True,
+              "schema": {"type": "string", "minLength": 32, "maxLength": 44}}
+WATCH_RESPONSES = {"200": {"description": "Membership result, including idempotent repeats"},
+                   "400": {"description": "Invalid mint or request"},
+                   "403": {"description": "Writes disabled or cross-site request"},
+                   "409": {"description": "List full or membership replaced"},
+                   "413": {"description": "Body exceeds 512 bytes"},
+                   "415": {"description": "JSON required"},
+                   "429": {"description": "Write limit exceeded"},
+                   "503": {"description": "Watch storage unavailable"}}
+OPENAPI["paths"]["/api/watchlist"] = {
+    "get": {"summary": "Shared mints and last patrol heartbeat",
+            "responses": {"200": {"description": "items, limit, writable, interval_minutes and last_run"}}},
+    "post": {"summary": "Add a public mint without fetching evidence",
+             "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                 "type": "object", "required": ["mint"], "additionalProperties": False,
+                 "properties": {"mint": MINT_PARAM["schema"]}}}}},
+             "responses": {**WATCH_RESPONSES, "201": {"description": "Mint added"}}},
+    "delete": {"summary": "Remove public mint, keep recorded history",
+               "parameters": [MINT_PARAM, {"name": "added_at", "in": "query",
+                                           "description": "Reject removal after a delete and re-add",
+                                           "schema": {"type": "string"}}],
+               "responses": WATCH_RESPONSES}}
+OPENAPI["paths"]["/api/changes"] = {"get": {
+    "summary": "Per-mint timeline including failed patrols, newest first",
+    "parameters": [MINT_PARAM, {"name": "before", "in": "query", "schema": {"type": "integer", "minimum": 1}},
+                   {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 60}}],
+    "responses": {"200": {"description": "mint, observations and next_before"},
+                  "400": {"description": "Invalid mint or page"},
+                  "503": {"description": "Watch storage unavailable"}}}}
+
+
 def offline_demo(case="sample"):
     snap = json.loads((ROOT / "fixtures/sample_snapshot.json").read_text())
     if case == "refusal":
@@ -215,11 +266,14 @@ def offline_demo(case="sample"):
         snap["pools"][0]["price_change_percentage"] = {"m5": None, "h24": 0}
         change = "First pool shows a null 5m change, an omitted 1h change and a measured 24h zero."
     at = datetime(2026, 12, 11, tzinfo=timezone.utc)
-    return {"mint": snap["mint"], "token": snap["token"], "as_of": at.isoformat(),
+    response = {"mint": snap["mint"], "token": snap["token"], "as_of": at.isoformat(),
             **evaluate(snap, at), "pools": snap["pools"], "tools_called": [],
             "snapshot_sha256": snapshot_hash(snap), "demo": True, "demo_case": case,
             "report": {"summary": f"Synthetic example. {change} No live CoinGecko calls.",
                        "plan": ["Load the synthetic fixture.", change, "Run the rules at the frozen time."]}}
+
+    response["decision"] = decide(response)
+    return response
 
 
 class H(BaseHTTPRequestHandler):
@@ -232,10 +286,17 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("X-Content-Type-Options", "nosniff")
+        if urlparse(self.path).path in ("/api/watchlist", "/api/changes"):
+            self.send_header("Cache-Control", "no-store")
+            if code == 429:
+                self.send_header("Retry-After", "300")
         self.end_headers()
         self.wfile.write(b)
 
     def json(self, code, obj):
+        if urlparse(self.path).path == "/api/verdict" and (code != 200 or "decision" in obj):
+            obj = {**obj, "decision": decide(obj, code),
+                   "cache_ttl_seconds": max(0, CACHE_TTL), "served_at": now_iso()}
         self.send_body(code, json.dumps(obj))
 
     def rate_ok(self, cost=1):
@@ -259,14 +320,83 @@ class H(BaseHTTPRequestHandler):
             CACHE[key] = (time.time(), val)
         return val, False
 
+    def guard_write(self):
+        # Bound the entire queue. Never key a write allowance on an untrusted forwarding header.
+        peer, tick = self.client_address[0], time.monotonic()
+        with LOCK:
+            while WATCH_HITS and WATCH_HITS[0][0] <= tick - 300:
+                WATCH_HITS.popleft()
+            if len(WATCH_HITS) >= WATCH_GLOBAL_RATE or sum(ip == peer for _, ip in WATCH_HITS) >= WATCH_RATE:
+                raise WatchError(429, "Shared list write limit reached. Try again in five minutes.")
+            WATCH_HITS.append((tick, peer))
+        origin, host = self.headers.get("Origin"), self.headers.get("Host")
+        if (self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin"
+                or origin is not None and origin not in (f"http://{host}", f"https://{host}")):
+            raise WatchError(403, "Cross-site writes are disabled.")
+        if "Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) > 1:
+            raise WatchError(400, "Use one explicit content length.")
+        size = int(self.headers.get("Content-Length", "0"))
+        if size > 512 or size < 0:
+            raise WatchError(413, "Write body limit is 512 bytes.")
+        return size
+
+    def watch(self, u):
+        try:
+            params = parse_qs(u.query, keep_blank_values=True, max_num_fields=3)
+            if any(len(values) != 1 for values in params.values()):
+                raise WatchError(400, "Repeated parameters are not accepted.")
+            query = {k: v[0] for k, v in params.items()}
+            if self.command == "GET":
+                if u.path == "/api/watchlist":
+                    return self.json(200, Store().read())
+                if set(query) - {"mint", "before", "limit"}:
+                    raise WatchError(400, "Unknown history parameter.")
+                before = int(query["before"]) if "before" in query else None
+                return self.json(200, Store().history(query.get("mint"), before, int(query.get("limit", 30))))
+            if u.path != "/api/watchlist":
+                return self.json(404, {"error": "not found"})
+            size = self.guard_write()
+            if self.command == "DELETE":
+                if size or set(query) - {"mint", "added_at"}:
+                    raise WatchError(400, "Use DELETE with mint and optional added_at in the query.")
+                return self.json(200, Store().edit(query.get("mint"), remove=True, added_at=query.get("added_at")))
+            if self.headers.get_content_type() != "application/json":
+                raise WatchError(415, "Send application/json.")
+            self.connection.settimeout(5)
+            raw = self.rfile.read(size)
+            # Reject a duplicate "mint" instead of silently choosing the last address.
+            body = json.loads(raw.decode("utf-8"),
+                              object_pairs_hook=lambda pairs: dict(pairs) if len(pairs) == 1 else None)
+            if len(raw) != size or query or not isinstance(body, dict) or set(body) != {"mint"}:
+                raise WatchError(400, "Send a JSON object containing only mint.")
+            result = Store().edit(body["mint"])
+            return self.json(201 if result["added"] else 200, result)
+        except WatchError as exc:
+            return self.json(exc.status, {"error": str(exc)})
+        except (ValueError, RecursionError, TimeoutError):
+            return self.json(400, {"error": "Invalid watch request."})
+        except (sqlite3.Error, OSError):
+            return self.json(503, {"error": "Watch storage unavailable. Refresh to check its state."})
+
+    def do_POST(self):
+        self.watch(urlparse(self.path))
+
+    def do_DELETE(self):
+        self.watch(urlparse(self.path))
+
     def do_GET(self):
         u = urlparse(self.path)
         try:
             if u.path == "/":
                 return self.send_body(200, (ROOT / "static/index.html").read_bytes(), "text/html")
+            if u.path in ("/static/patrol.js", "/static/patrol.css"):
+                mime = "text/css" if u.path.endswith(".css") else "text/javascript"
+                return self.send_body(200, (ROOT / u.path[1:]).read_bytes(), mime)
+            if u.path in ("/api/watchlist", "/api/changes"):
+                return self.watch(u)
             if u.path == "/api/health":
                 return self.json(200, {"ok": True, "agent": "TailCheck Agent",
-                                       "rules_version": RULES_VERSION,
+                                       "rules_version": RULES_VERSION, "cache_ttl_seconds": max(0, CACHE_TTL),
                                        "coingecko_key_configured": bool(os.environ.get("COINGECKO_API_KEY")),
                                        "time": now_iso()})
             if u.path == "/llms.txt":
@@ -320,5 +450,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     host, port = os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "8403"))
-    print(f"TailCheck Agent on http://{host}:{port}", flush=True)
-    ThreadingHTTPServer((host, port), H).serve_forever()
+    with ThreadingHTTPServer((host, port), H) as server:
+        print(f"TailCheck Agent on http://{host}:{server.server_port}", flush=True)
+        server.serve_forever()

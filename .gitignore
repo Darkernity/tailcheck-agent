@@ -3,3 +3,8 @@
 !.env.example
 __pycache__/
 *.pyc
+var/
+*.sqlite3*
+*.db
+*.db-*
+*.db.lock

@@ -78,6 +78,15 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     gaps = list(snapshot.get("gaps") or [])
     evidence, metrics = [], {}
 
+    def updated(obj):
+        fields = _fields(obj)
+        return fields.get("last_updated_at") or fields.get("last_updated")
+
+    pool_dates = [_parse_ts(updated(p)) for p in pools]
+    updates = {"token": updated(token), "info": updated(info), "listing": updated(listing),
+               "top_10": updated(info.get("holders")), "top_holders": updated(top),
+               "pools": min(pool_dates).isoformat() if pool_dates and all(pool_dates) else None}
+
     def prov(section, field):
         return {"endpoint": endpoints.get(section), "field": field,
                 "fetched_at": fetched.get(section), "mint": snapshot.get("mint")}
@@ -88,9 +97,34 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
             metrics[name]["formula"] = formula
         return value
 
+    def inputs(section, field):
+        # Preserve provider values before numeric conversions, rounding or ratios.
+        if section == "pools" and field == "data[]":
+            return {"pool_addresses": [p.get("address") for p in pools]}
+        if section == "pools" and field.startswith("data[].attributes."):
+            key = field.split(".")[-1]
+            return {key: [p.get(key) for p in pools]}
+        record = {"token": token, "listing": listing, "info": info, "top_holders": top}.get(section)
+        if section == "pools":
+            record = deepest
+        values = {}
+        for path in field.removeprefix("data.attributes.").split(" / "):
+            item = record
+            for part in path.split("."):
+                item = _fields(item).get(part.removesuffix("[0]"))
+                if part.endswith("[0]"):
+                    item = item[0] if isinstance(item, list) and item else None
+            values[path] = item
+        if section == "pools":
+            values["pool_address"] = deepest.get("address")
+        return values
+
     def rule(name, section, field, observed, threshold, points, note=""):
         evidence.append({"rule": name, "observed": observed, "threshold": threshold,
-                         "points": points, "note": note, **prov(section, field)})
+                         "points": points, "note": note, "inputs": inputs(section, field),
+                         "source": section, "source_updated_at": updates[
+                             "top_10" if name == "holder_concentration_top10" else section],
+                         **prov(section, field)})
         return points
 
     price = metric("price_usd", _f(token.get("price_usd")), "token", "data.attributes.price_usd")
@@ -114,7 +148,7 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     if not pools:
         missing.append("Solana DEX pools")
     if missing:
-        return {"rules_version": RULES_VERSION, "verdict": "INSUFFICIENT_EVIDENCE",
+        return {"rules_version": RULES_VERSION, "source_updates": updates, "verdict": "INSUFFICIENT_EVIDENCE",
                 "risk_score": None, "refused": True, "missing_mandatory": missing,
                 "evidence": evidence, "metrics": metrics, "gaps": gaps + missing,
                 "uncertainty": {"level": "high", "coverage": 0.0,
@@ -303,7 +337,7 @@ def evaluate(snapshot: dict, now: datetime | None = None) -> dict:
     if not change:
         change = ["liquidity, holder concentration or authority evidence deteriorates"]
 
-    return {"rules_version": RULES_VERSION, "verdict": verdict, "risk_score": score,
+    return {"rules_version": RULES_VERSION, "source_updates": updates, "verdict": verdict, "risk_score": score,
             "refused": False, "missing_mandatory": [], "evidence": evidence,
             "metrics": metrics, "gaps": gaps,
             "uncertainty": {"level": level, "coverage": coverage,

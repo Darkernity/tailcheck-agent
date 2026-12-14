@@ -1,154 +1,181 @@
-# TailCheck Agent · No evidence, no score
+# TailCheck Agent
 
-TailCheck is a read-only due diligence agent for Solana. Give it a mint and it checks the evidence, explains the risk signals and **refuses to score** if required data is missing.
+**A Solana token can score 13 out of 100 and still stop a research draft.** TailCheck shows which evidence added points, which evidence stopped the draft, and what changed the next time the server checked the same mint.
 
-[Live demo](https://longtail.162-35-56-112.sslip.io/) · [Run BONK by mint](https://longtail.162-35-56-112.sslip.io/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&auto=1) · [MCP setup](#mcp-over-stdio) · [Earlier video, 2:38](https://youtu.be/aqDTeomPMq8)
+[Try a refusal offline](#try-it-without-a-key) · [Compare patrols](#compare-two-patrols) · [Check a live mint](#run-with-provider-access) · [MCP tools](#mcp-over-stdio)
 
-**Why CAUTION at 10/100?** On **11 Dec 2026 at 04:14:34 UTC**, the BONK check below found a CoinGecko public notice about BonkDAO. The notice added **zero points** and required manual review, raising the label to CAUTION. The score came from holder concentration and volume relative to market cap. [Powered by CoinGecko API](https://www.coingecko.com/en/api). Scores and labels are TailCheck’s own. A new lookup can change both.
-
-![Earlier BONK investigation at 04:14 UTC on Dec 11, showing 10/100 and the public notice](docs/screenshots/01-bonk-live.png)
-
-The image shows the earlier interface and rules 1.0.0. The video predates MCP, wallet triage and offline examples. This checkout uses `tailcheck-rules-1.0.1`. The public demo may still run an earlier release.
-
-## Run this checkout
-
-Python 3.10+ standard library and a browser. No build step. Start in the repository root.
-
-```sh
-python3 -m unittest discover -s tests -v
-PORT=8403 python3 app.py
-```
-
-Live requests need a server-side `COINGECKO_API_KEY` with access to the CoinGecko Pro endpoints below. Set it in the environment **before** starting the server. [Environment example](.env.example) contains placeholders. Python does not load it automatically. Do not put secrets in a URL shared with users, a browser, or the repository.
-
-Open [localhost](http://127.0.0.1:8403/). Pick a **live mint** or try the following cases. They use the same rule engine.
-
-| Try it locally | What to look for |
+| What a researcher needs to know | What TailCheck does |
 |---|---|
-| [Investigate BONK](http://127.0.0.1:8403/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&auto=1) | Check the actual notice, drivers, missing evidence and Solscan mint. Copy the dated conclusion or follow the evidence to the source fields. |
-| [Recheck the original public wallet](http://127.0.0.1:8403/?wallet=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs) | An earlier wallet scan flagged a high-risk holding. The record did not preserve its mint. Inspect only current holdings and open a specific mint. No historical score is carried forward by name. |
-| [Look for PEPE ticker collisions](http://127.0.0.1:8403/?q=PEPE&mode=ticker&auto=1) | Live search, no guaranteed collision. Explicit ticker mode checks up to eight exact-symbol listings even if a coin ID matches. A single verified match may resolve directly. |
-| [See a refusal without a key](http://127.0.0.1:8403/?demo=1&case=refusal) | **Synthetic.** Replay a fixture with all pools removed. Expect `INSUFFICIENT_EVIDENCE`, `risk_score: null` and no interval. There is no confirmed stable live refusal mint. |
-| [Restore sample pools](http://127.0.0.1:8403/?demo=1#size-panel) | **Synthetic.** Compare a hypothetical USD amount with the largest reserve on page 1. The ratio is calculated in the browser. It cannot predict slippage, executable depth or proceeds. |
+| Which token did I mean? | Returns **HTTP 409** with mint choices for ambiguous, fuzzy-only or truncated matches with candidates. A popular lookalike never wins by pool size. |
+| Why stop on a low score? | A listing notice adds **zero points**, raises a scored verdict to at least CAUTION and pauses the draft for review. The source text is in the report. |
+| What if the evidence is incomplete? | Missing mandatory inputs yield **INSUFFICIENT_EVIDENCE**, a null score and no interval. Gaps in optional evidence stay visible on scored reports. |
+| Did anything change while the tab was closed? | A separate worker records observations. Compare the score, verdict, notice fingerprint and research decision. An unsuccessful investigation gets an **error** row with no carried-forward score. |
+| Can I check the permissions myself? | Compare CoinGecko and finalized Solana mint data side by side. A missing counterpart reads **unknown**. RPC cannot rescue a refusal or change a score. |
 
-## How to read the decision
+TailCheck is a deterministic research tool. It has no wallet connection, signing, custody or trade execution. Only the **shared server watchlist** is editable. The MCP tools are read-only.
 
-- **Identity first.** The default lookup prefers a base58 mint or an exact CoinGecko ID, then exact symbol/name matches. The eight-listing cap applies to the selected group. Duplicate listings for one mint collapse into one choice. Ambiguous, fuzzy-only and truncated results with candidates require confirmation (HTTP 409). Check the full mint before continuing.
-- **A refusal is a result.** The engine requires a token record, positive price and DEX reserve, and pool evidence. Failure of a mandatory gate returns a refusal with reasons. Unknown token lookups (404), missing or mismatched provider mint addresses (502), throttling and upstream errors are separate. The app never fills a failed live request with a sample.
-- **Risk bands.** 0–24 lower risk, 25–49 caution, 50–74 high, 75–100 severe. A public notice sets a minimum of CAUTION for scored tokens. No keywords add points. The label is a prompt for review, never a safety certificate or financial advice.
-- **Coverage** counts six optional checks. They cover top-ten and largest-holder shares, mint and freeze authority, pool age and 24-hour volume relative to market cap. A refusal skips them. Coverage of 100% can still leave other gaps.
-- **Score interval** starts at the current score. Its upper end applies adverse values only to missing top-ten, mint, freeze and honeypot checks, up to 100. Unknown authorities already incur points, so only the remaining difference is added. This measures sensitivity, with no statistical confidence claim.
-- **Evidence limits.** Pool metrics use page 1 and the UI shows up to ten pools. Holder shares may include exchange and pool accounts. Each holder source is checked against its own update time when supplied. Invalid, future or over-24-hour timestamps cause that concentration check to be skipped. An absent timestamp cannot establish freshness. Unknown flags provide no reassurance.
+![Deployed patrol history on 2026-12-14: 07:49 UTC baseline and 08:00 UTC timer round, both 13/100 CAUTION with the draft paused](docs/screenshots/05-patrol.png)
 
-## Agent and wallet API
+## One real decision, with its clock
+
+At **2026-12-14 06:50:06.865 UTC**, the deployed baseline returned **BONK · CAUTION · 13/100 · interval 13–33**. All five mint requests to CoinGecko returned HTTP 200. The uncached investigation took 0.461 seconds on that single loopback request. All 17 ledger entries had inputs.
+
+| Evidence at that observation | Points |
+|---|---:|
+| 24-hour volume relative to market cap | +6 |
+| Top ten holder concentration | +5 |
+| Largest holder concentration | +2 |
+| Public notice | +0 |
+
+The returned decision was **HUMAN_REVIEW**, with `pause=true`, `allow_research_draft=false` and reason `public_notice`. The honeypot check was unverified. On the same UTC date the listing clock read 06:48:58, top ten 06:48:24 and top holders 06:48:24.479. Token, info and pool update times were unknown.
+
+The CoinGecko snapshot SHA-256 was `bcec755bfd635f009058aab61186f2c1b586f156d58feac2fee7345d8f36a0eb`. The hash identifies the input snapshot, including retrieval metadata. It cannot retrieve an old report.
+
+**Evidence boundary.** The 06:50 check above was the earlier [public baseline](https://longtail.162-35-56-112.sslip.io/), with RPC disabled. The patrol and expanded RPC comparison were then deployed on that public server on 2026-12-14. A manually started first patrol recorded BONK at **07:49:17 UTC** as a non-synthetic, uncached **baseline: CAUTION, 13/100, interval 13–33**; finalized RPC slot 481331778 matched CoinGecko on revoked mint authority, revoked freeze authority and 5 decimals, **disagreed on supply**, and had no CoinGecko counterpart for program (unknown), so the decision paused as `RETRY_REQUIRED` for `source_conflict`. Re-running the same UTC window reused the record without adding a row. The systemd timer then ran the next window itself at **08:00:05 UTC**: **no_change** in score, verdict, notice fingerprint and decision, with listing and holder source clocks advanced while token, info and pool clocks remained unknown. An interactive uncached check at 07:49:40 UTC instead hit the two-second RPC limit and reported the RPC comparison unavailable, which is the intended degradation, not a verified match. This is two patrol windows for one mint on one server; it establishes no latency, uptime or coverage guarantee and cannot prove another application stopped. Local test observations and RPC responses remain synthetic.
+
+## Try it without a key
+
+Use Python 3.10+ with SQLite on Linux and a modern browser. The application uses the standard library and plain HTML, CSS and JavaScript. Run from this directory. No package installation, bundler or LLM is required.
 
 ```sh
-curl "http://127.0.0.1:8403/api/verdict?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
-curl "http://127.0.0.1:8403/api/verdict?q=PEPE&mode=ticker"
-curl "http://127.0.0.1:8403/api/wallet?address=J8DF274FN8GHueeaYAAkU4Nk8awP4ZJeVozsJH7ATLxs"
-curl "http://127.0.0.1:8403/api/demo?case=refusal"
-curl http://127.0.0.1:8403/llms.txt
-curl http://127.0.0.1:8403/api/openapi.json
+python3 -B -m unittest discover -s tests -v
+python3 -B tests/local_smoke.py
+python3 -B app.py
 ```
 
-`/api/verdict` returns the mint, verdict, risk score, optional interval, missing inputs, uncertainty, metrics, pools, rule evidence, possible changes, calls, rules version and snapshot SHA-256. Use `endpoint`, `field` and `fetched_at` to trace each rule. Reopening a live link fetches the latest available report, which may be cached. A hash identifies source data and cannot retrieve a historical report.
+The optional smoke test needs permission to bind an ephemeral loopback port. It creates a temporary database, checks HTTP and MCP, and exits. Unit tests need no listener. The application listens on `127.0.0.1:8403` by default.
 
-`/api/wallet` validates a 32-byte base58 public address and returns the ten largest holdings at most. Unpriced holdings carry null values and shares. Their value is excluded from the priced total. A confirmed empty list has zero holdings. An all-unpriced wallet has a null priced total. Up to three largest priced holdings outside native and wrapped SOL, USDC and USDT are checked by mint. A failed token lookup has a null score and gaps. Only a returned refusal verdict indicates refusal.
+1. [See a refusal](http://127.0.0.1:8403/?demo=1&case=refusal). Read **Score withheld**. The synthetic fixture has had its pools removed.
+2. [Restore the sample pools](http://127.0.0.1:8403/?demo=1). Open **How the verdict formed** and select a rule to inspect the threshold, raw inputs, source field and clock. Both fixture variants use **2026-12-11 00:00 UTC**.
+3. [Open Watchlist & patrol](http://127.0.0.1:8403/#patrol). A new database starts empty with no recorded patrol. **Use BONK mint** only fills the input. **Add to watchlist** saves the address. Reload to confirm it persists. A new entry has no observation until a worker checks it. With no key a worker records an error.
 
-`/api/health` exposes service and key configuration status. The default report cache lasts 300 seconds. The default limit is 30 units per IP per five minutes, one per verdict and three per wallet request. Keep the origin private and overwrite `X-Forwarded-For` at a trusted reverse proxy. Cancel or the 45-second UI timeout ends the browser wait. Server work may continue.
+### Compare two patrols
 
-### Optional Solana cross-check
+For an isolated, **synthetic** walkthrough, start this second process.
 
-Set `SOLANA_RPC_URL` to a trusted HTTPS endpoint on the server to enable one read-only `getAccountInfo` on an uncached single-mint investigation. It uses `jsonParsed` and finalized commitment with a two-second connection/socket timeout and 128 KiB body limit. A recognized initialized SPL Token or Token-2022 mint can corroborate mint and freeze authority. Disagreements appear as gaps. The RPC result has its own time and status. It changes neither score, coverage, refusal nor the CoinGecko snapshot hash. No RPC call is made by default, in wallet triage or in offline demos. Live RPC access was not tested in this checkout.
+```sh
+python3 -B tests/patrol_demo.py
+```
 
+Open [the temporary demonstration](http://127.0.0.1:8404/#patrol). Its frozen clock starts at **2026-12-11 00:00 UTC**. Compare the 02:30 and 03:00 UTC observations. The score stays at zero, a notice appears and the draft pauses. Select 01:30 UTC to see a failed investigation alongside a refusal. Select 02:00 UTC and expand **RPC comparison** for a deliberate supply mismatch.
+
+The script injects synthetic inputs through the patrol logic, labels the records, disables list writes and uses a private temporary database. Closing it discards that database. The normal server and worker never seed observations.
+
+## Run with provider access
+
+Provision `COINGECKO_API_KEY` in the server and worker environments with access to the Pro endpoints below. Keep it out of the browser, MCP client, command history and repository. [Configuration examples](.env.example) are documentation. Python does not load the file automatically.
+
+```sh
+python3 -B app.py
+```
+
+- [Try PEPE in exact ticker mode](http://127.0.0.1:8403/?q=PEPE&mode=ticker&auto=1). Results can change. Confirm the full mint if choices appear. Default search prioritizes a mint or exact CoinGecko ID. Ticker mode checks up to eight exact-symbol listings, collapsing duplicate mints. A unique verified match can resolve directly.
+- [Check BONK by full mint](http://127.0.0.1:8403/?q=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263&auto=1). Follow **RPC comparison**, **Agent trace** and **View or watch this mint**. Check current values against their own times.
+- [Inspect a public wallet](http://127.0.0.1:8403/#wallet). Triage uses the largest priced non-major holdings. A failed holding lookup shows a gap. Unpriced holdings contribute neither dollars nor shares to the priced total.
+
+### Verify a deployed patrol
+
+Use a server running this checkout. On a fresh shared database, add a full mint before starting the first worker. Close the page. Run the worker on the server with the same database and provider environment, or let the installed timer start it.
+
+```sh
+python3 -B patrol.py
+```
+
+Read the result from a new page or the HTTP endpoints. For example, on the server itself, use the following commands.
+
+```sh
+base=http://127.0.0.1:8403
+mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263
+curl -sS "$base/api/watchlist"
+curl -sS "$base/api/changes?mint=$mint"
+```
+
+A successful first report has `status=baseline`, `cached=false` and `synthetic=false`. Inspect `as_of`, `source_updates`, the snapshot hash, notice fingerprint and decision. A same-window repeat must leave the row count unchanged. In the next UTC window, check the new row and compare the two records on the page. A real `no_change` is a valid result. A missing new run, an error and a reported refusal have distinct displays.
+
+For RPC, inspect `solana_rpc` on an uncached verdict or patrol record. Confirm `getAccountInfo`, the mint, slot, recognized owner and the per-field comparisons when successful. A timeout, non-mint or unparseable response must leave a gap. Never count a failed call as a verified match.
+
+## What the CoinGecko API makes possible
+
+[CoinGecko API](https://www.coingecko.com/en/api) provides the evidence for every score. Paths below are relative to the configured Pro API base. A mint investigation fetches the five token, pools, info, top holders and contract listing resources concurrently.
+
+| GET endpoint | What would be lost without it |
+|---|---|
+| `/search?query=…` | No candidate set for name and ticker collisions. A full mint still works. |
+| `/coins/{id}` | No `platforms.solana` bridge from a listing to the mint a person must confirm. |
+| `/onchain/networks/solana/tokens/{mint}` | No address match, mandatory price or total DEX reserve, volume/cap and FDV context, raw supply or decimal reference. An unknown indexed mint returns 404. |
+| `/onchain/networks/solana/tokens/{mint}/pools?page=1` | No pool evidence for the mandatory gate, concentration, age, volatility, traders or reserve comparison. Only the first page is assessed. |
+| `/onchain/networks/solana/tokens/{mint}/info` | No top-ten share, authority flags, honeypot check, developer holding or GeckoTerminal verification context. |
+| `/onchain/networks/solana/tokens/{mint}/top_holders` | No separate largest-holder share and source clock. The info timestamp cannot stand in for this one. |
+| `/coins/solana/contract/{mint}` | No listing rank or notice to trigger independent review. A 404 is handled as unlisted. It cannot confirm a notice was removed. |
+| `/onchain/wallets/{address}/balances?networks=solana` | No point-in-time balances and USD values to prioritize wallet triage. |
+| `/coins/markets?vs_currency=usd&category=solana-ecosystem` | No on-demand ecosystem market panel. It contributes no score. |
+
+The unused `/search/trending` client helper supplies no product evidence. Provider failures never fall back to a sample. Missing optional data can reduce coverage or widen the interval. A service outage is distinct from a valid report with missing evidence.
+
+## How to read a decision
+
+The following are rules and configuration in this **2026-12-14 UTC checkout**, separate from the dated observation above.
+
+- [Scoring](engine.py) remains `tailcheck-rules-1.0.1`. A token record, positive price, positive reserve and pool evidence are mandatory. Score bands are 0–24, 25–49, 50–74 and 75–100. The notice floor applies after scoring. The interval tests adverse values for missing top-ten, mint, freeze and honeypot evidence. It has no statistical confidence interpretation.
+- Coverage counts six optional checks. A full set can coexist with other gaps. Holder shares can include pools and exchanges. Invalid, future or over-24-hour clocks skip the affected concentration calculation. Missing clocks cannot establish freshness. The oldest pool update is reported only if every pool supplies one. A page-one reserve ratio cannot predict sale proceeds.
+- [Caller policy](decision.py) remains `research-only-v1`. Review `state`, `pause`, `allow_research_draft` and `reasons`. A conflict blocks a draft. A notice requires review even with no added points. A research note requires confirmed identity, a fresh complete lower-risk report, known holder times, no gaps and an upper bound below 25. A refusal supplies no score. No decision authorizes trading.
+
+[The example MCP consumer](research_client.py) accepts a full mint only. Run `python3 -B research_client.py "$mint" --once` for a single check. Without `--once` it waits the returned TTL plus one second and checks once more. It verifies the decision and suppresses a follow-up note when source clocks cannot establish a fresh comparison. This stricter caller check is separate from comparing reported fields in the patrol log.
+
+## HTTP and MCP
+
+See [OpenAPI on localhost](http://127.0.0.1:8403/api/openapi.json) and [the agent guide](http://127.0.0.1:8403/llms.txt). Existing reads include `/api/health`, `/api/verdict?q=…` with optional `mode=ticker`, `/api/wallet?address=…`, `/api/markets`, `/api/demo` and `/api/demo?case=refusal`.
+
+| Watch endpoint | Result |
+|---|---|
+| `GET /api/watchlist` | Current members, latest status, capacity, configured window and `last_run`. Null means no recorded run. |
+| `POST /api/watchlist` | Send `application/json` with only `{"mint":"<full mint>"}`. Creation returns 201. Retrying an existing membership returns 200 without another entry. |
+| `DELETE /api/watchlist?mint=…&added_at=…` | Removes future membership. Pass the optional URL-encoded membership time to guard against a delayed delete after re-addition. A running lookup can finish. Existing history stays public. |
+| `GET /api/changes?mint=…&limit=30&before=…` | Newest observations first, including failures. Omit the cursor for the first page. Use `next_before` for earlier pages. Limit is 1–60. |
+
+Malformed mints return 400. Read-only mode or cross-site writes return 403, capacity or changed membership 409, write throttling 429 and unavailable storage 503. The UI can open a mint directly at `/?watch=<full-mint>#patrol`.
 
 ## MCP over stdio
 
-Add this JSON to your MCP client's config and set `args` to the absolute
-path to `mcp_server.py` in your checkout. The adapter uses the live demo URL
-above by default and speaks MCP `2024-11-05`.
+Use an explicit upgraded server address to discover all five GET-only tools. The original public default advertises the three legacy tools until a server is selected. The adapter speaks MCP `2024-11-05`. It returns JSON as text or `isError` with the HTTP error. Exact ticker mode remains available through HTTP and the UI.
 
 ```json
 {
   "mcpServers": {
     "tailcheck": {
       "command": "python3",
-      "args": ["/absolute/path/to/tailcheck-agent/mcp_server.py"]
+      "args": ["/absolute/path/to/tailcheck-agent/mcp_server.py"],
+      "env": {"TAILCHECK_API_BASE": "http://127.0.0.1:8403"}
     }
   }
 }
 ```
 
-For a locally running `app.py`, use this `tailcheck` entry under `mcpServers`.
+Call `tailcheck_verdict` with `q`, `tailcheck_wallet` with `address`, `tailcheck_health` or `tailcheck_watchlist` with an empty object, and `tailcheck_changes` with `mint`. The last tool returns the newest page. Use HTTP for deeper history. No MCP tool can change membership or start a patrol.
 
-```json
-{
-  "command": "python3",
-  "args": ["/absolute/path/to/tailcheck-agent/mcp_server.py"],
-  "env": {"TAILCHECK_API_BASE": "http://127.0.0.1:8403"}
-}
-```
+## Architecture, budgets and limits
 
-The tools are `tailcheck_verdict` with `q`, `tailcheck_wallet` with `address`,
-and `tailcheck_health` with `{}`. Each returns the API response as MCP text
-content. The explicit ticker mode is available via HTTP and the UI only. HTTP errors appear as `isError: true` with the status and body.
+**Web.** [app.py](app.py) serves the native UI and orchestrates [CoinGecko](coingecko.py), the pure rule engine, the independent RPC check and the caller policy. The verdict cache defaults to 300 seconds. `served_at` and `as_of` have different meanings. The original rate budget is 30 units per IP per five minutes, one per verdict and three per wallet. Wallet triage displays up to ten holdings and checks up to three priced non-majors. Keep the origin private behind a trusted proxy that replaces forwarding headers and preserves Host. A browser cancellation can leave server work in progress.
 
-## How CoinGecko API is used
+**Shared state.** [watchlist.py](watchlist.py) uses SQLite schema version 1. A new file is initialized on first use at `var/tailcheck.sqlite3`. Use the same absolute `TAILCHECK_DB` path for both processes in production, in a service-owned directory outside the release tree. Keep the directory at 0700 and file at 0600. The watchlist, runs and per-mint observations have separate lifetimes. There is no automatic pruning. Monitor disk use and back up SQLite consistently. Do not put the file on a shared network filesystem.
 
-CoinGecko API is the core data layer. Removing it removes
-the verdict. Plain REST against `https://pro-api.coingecko.com/api/v3`:
+**Public writes.** There are no accounts. Anyone reaching the write endpoints can fill the list or remove someone else's entry. Addresses must decode to 32 bytes in base58. Syntax alone cannot prove an initialized mint. Writes have a 512-byte body cap, cross-site checks and per-process rolling five-minute budgets of 8 per socket peer and 30 overall. A reverse proxy may share one peer allowance across visitors. Controls reset on restart. Apply edge access controls for a private group or set `WATCHLIST_WRITES=0` to freeze membership. No public endpoint triggers a worker.
 
-| Endpoint | Used for |
+**Patrol.** [patrol.py](patrol.py) runs once per invocation. Install the example [service](deploy/tailcheck-patrol.service) and [timer](deploy/tailcheck-patrol.timer) only after matching the account, checkout path, external environment file and database to the web service. The timer schedules UTC minutes 00 and 30. Starting the web server alone does not install it.
+
+| Operator setting | How to tune it |
 |---|---|
-| `GET /search?query=` | ticker/name resolution candidates |
-| `GET /coins/{id}` | `platforms.solana` mint for disambiguation |
-| `GET /onchain/networks/solana/tokens/{mint}` | price, reserve, market cap, FDV, 24h volume, supply |
-| `GET /onchain/networks/solana/tokens/{mint}/pools?page=1` | Solana DEX pools: liquidity, volume, 5m/1h/24h change, age, traders |
-| `GET /onchain/networks/solana/tokens/{mint}/info` | holders, mint/freeze authority, honeypot flag, GT score/verified, developer holding |
-| `GET /onchain/networks/solana/tokens/{mint}/top_holders` | top holder share and snapshot time |
-| `GET /coins/solana/contract/{mint}` | listing, rank, categories, public notice (404 = unlisted, not an error) |
-| `GET /onchain/wallets/{address}/balances?networks=solana` | point-in-time wallet holdings and available USD values |
-| `GET /coins/markets?category=solana-ecosystem` | on-demand Solana market panel |
+| `WATCHLIST_LIMIT` | Choose 1–10 mints. Lowering the limit keeps existing members visible and records over-limit skips. |
+| `PATROL_INTERVAL_MINUTES` | Choose 30–1440 minutes. Align the timer to the window and restart both processes when changing it. |
+| `PATROL_SPACING_SECONDS` | Space mint investigations by 5–60 seconds. Reduce the list or frequency for a smaller quota. |
+| `WATCH_WRITES_PER_5MIN`, `WATCH_GLOBAL_WRITES_PER_5MIN` | Set the peer and process write budgets independently of the existing verdict rate. |
 
-The five mint-level calls run in parallel. Keys stay server-side.
-`.env.example` contains placeholders only. See the [Token Info field reference](https://docs.coingecko.com/reference/token-info-contract-address). Individual responses can still lack these values.
+- The default is 5 mints, up to 10. Windows are at least 30 minutes. A full default round costs up to 25 CoinGecko requests plus 5 RPC reads. Mints run serially with a 15-second gap and a 10-second provider socket timeout. HTTP 401, 403, 429 or 503 stops further mint lookups in the batch. Skips receive errors. A partial or failed round exits nonzero. Budget separately for interactive traffic.
+- The worker takes a host file lock, freezes membership and calls the investigator directly, bypassing the HTTP cache. Short transactions commit one result per mint and UTC window. A repeated completed window is a no-op. An interrupted run resumes unsaved entries in the same window. A later run marks unfinished older work as interrupted. A crash before commit may cost another fetch. The unique key prevents duplicate observations.
+- Every valid report, including a refusal, records its time, score or null, interval, verdict, decision, gaps, source times, cache flag, snapshot hash, notice SHA-256 when available and RPC result. The first valid report establishes a baseline. Only score, verdict, comparable notice or decision changes count. Hash churn, interval movement or a clock change alone cannot create a change. `no_change` describes returned fields. It never proves upstream freshness. Errors have no substitute values. Recovery compares with the last valid observation.
 
-## How Solana is used
+**Chain check.** [solana_rpc.py](solana_rpc.py) defaults to `https://api.mainnet-beta.solana.com` when `SOLANA_RPC_URL` is absent. Explicitly empty disables RPC. A trusted HTTPS endpoint may replace it. Each uncached single-mint investigation attempts at most one finalized `getAccountInfo` with `jsonParsed`. There are no retries or redirects. The wait is bounded to two seconds with four concurrent workers per process and a 128 KiB response cap. No RPC runs for wallet triage or offline demos.
 
-The primary key is a Solana mint. TailCheck checks that its base58 address decodes to 32 bytes and matches the provider record. Requests use CoinGecko's `solana` network. Checks cover
-Solana DEX pools (Orca/Raydium/Meteora/…), holder distribution, and
-mint/freeze authority. A read-only research task deliberately requires no
-wallet connection or signature. The JSON output is designed to sit before a
-wallet, trading agent, or human review step.
+An initialized SPL Token or Token-2022 mint must have matching program identifiers. Only an explicit null authority is revoked. Supply uses exact unsigned integers compared with raw `token.total_supply` and sent as decimal strings for browser precision. Normalized floats are excluded. Decimals are compared separately. Program ownership lacks a CoinGecko counterpart here. Disagreement goes into `conflicts` and gaps. RPC failure leaves a gap. Neither changes score, rules, refusal, coverage or CoinGecko snapshot hash.
 
-## Tests and offline replay
-
-**40 offline tests passed** on this checkout, including rule boundaries, mint choices, provider failures, mocked RPC, wallet triage, the two demos and the three MCP tools. No real provider, deployed service or browser rendering is covered by that count.
-
-`python3 replay_fixture.py` runs the original synthetic [snapshot](fixtures/sample_snapshot.json) with a fixed clock. The two HTTP demos run **variants** at 2026-12-11 00:00 UTC. Their source fingerprints differ from that original.
-
-- `/api/demo` (`/?demo=1` or legacy `/?fixture=1`) replaces the first pool’s price changes with a null five-minute value, omitted one-hour value and measured 24-hour zero. The UI shows —, — and +0.00% respectively.
-- `/api/demo?case=refusal` removes the pool list from the original. Both variants return `demo: true` and no tool calls. Neither represents a real token.
-
-## Architecture
-
-`app.py` coordinates HTTP, cache, limits and the report. `coingecko.py` resolves mints and fetches evidence. `engine.py` evaluates rules offline. `solana_rpc.py` provides optional corroboration. `mcp_server.py` adapts the HTTP interface to stdio. `static/index.html` contains the UI. The workflow is triggered on demand. It uses deterministic rules and requires no LLM, trading permission or scheduler.
-
-## Built during the Long Tail hackathon
-
-We built TailCheck for the AI Agents track during the December 2026 Long Tail build window. Work since December 1 includes the Solana integration, mint selection, refusal engine, evidence trace, APIs, UI, tests and fixture. The team had earlier explored deterministic, evidence-first verdict design principles
-in a separate internal prototype. No code, data, credentials, or paid
-components from it are included here — the approach was re-implemented for
-Solana/CoinGecko in this repo.
-
-The wallet balance endpoint and response mapping were adapted from our
-team's Weekbook project. The UI also uses one of Weekbook's public example wallet addresses. TailCheck's existing rules generate the wallet verdicts.
-
-This checkout adds explicit ticker searches, optional RPC corroboration, a reproducible refusal, corrected interval and coverage handling, a sell-size comparison and copyable conclusions. Weekbook separately reconstructs a seven-day activity report. TailCheck produces a point-in-time mint decision.
-
-<details>
-<summary>Earlier home screen and market panel · Data by CoinGecko API</summary>
-
-![Earlier TailCheck home screen](docs/screenshots/02-home.png)
-
-</details>
+Data by [CoinGecko API](https://www.coingecko.com/en/api). Scores and policy are TailCheck's own. The wallet balance mapping is adapted from the team's Weekbook work. Research only. No financial advice.

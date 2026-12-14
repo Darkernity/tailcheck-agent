@@ -1,0 +1,196 @@
+"""One local SQLite file shared by the HTTP server and the one-shot patrol."""
+import json
+import os
+import sqlite3
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from coingecko import is_mint
+
+
+def bounded(name, default, low, high):
+    value = int(os.environ.get(name, default))
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low} and {high}")
+    return value
+
+
+def utc():
+    return datetime.now(timezone.utc)
+
+
+def iso(dt):
+    return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+class WatchError(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def validate(mint):
+    if not is_mint(mint):
+        raise WatchError(400, "Enter a full Solana mint (base58, exactly 32 decoded bytes).")
+
+
+SCHEMA = """
+BEGIN IMMEDIATE;
+CREATE TABLE IF NOT EXISTS watchlist (
+    mint TEXT PRIMARY KEY NOT NULL, added_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runs (
+    window INTEGER PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT,
+    roster TEXT NOT NULL, synthetic INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS observations (
+    mint TEXT NOT NULL, window INTEGER NOT NULL REFERENCES runs(window),
+    observed_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('baseline','change','no_change','error')),
+    record TEXT NOT NULL, PRIMARY KEY(mint, window)
+);
+CREATE INDEX IF NOT EXISTS run_counts ON observations(window, status);
+PRAGMA user_version = 1;
+COMMIT;
+"""
+
+
+class Store:
+    def __init__(self):
+        self.path = Path(os.environ.get("TAILCHECK_DB", Path(__file__).parent / "var/tailcheck.sqlite3"))
+        self.limit = bounded("WATCHLIST_LIMIT", 5, 1, 10)
+        self.interval = bounded("PATROL_INTERVAL_MINUTES", 30, 30, 1440)
+        self.writable = os.environ.get("WATCHLIST_WRITES", "1") == "1"
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not self.path.exists():
+            self.path.touch(mode=0o600, exist_ok=True)
+        with self.connection() as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0:
+                db.executescript(SCHEMA)
+            elif version != 1:
+                raise WatchError(503, "Unsupported watch database version.")
+
+    @contextmanager
+    def connection(self, *, write=False):
+        with closing(sqlite3.connect(self.path, timeout=2)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db
+
+    def edit(self, mint, *, remove=False, added_at=None):
+        validate(mint)
+        if not self.writable:
+            raise WatchError(403, "The shared list is currently read-only.")
+        with self.connection(write=True) as db:
+            row = db.execute("SELECT added_at FROM watchlist WHERE mint=?", (mint,)).fetchone()
+            if remove:
+                if row and added_at is not None and row[0] != added_at:
+                    raise WatchError(409, "This mint was re-added. Refresh before removing it.")
+                db.execute("DELETE FROM watchlist WHERE mint=?", (mint,))
+                return {"mint": mint, "removed": bool(row)}
+            if row:
+                return {"mint": mint, "added_at": row[0], "added": False}
+            if db.execute("SELECT count(*) FROM watchlist").fetchone()[0] >= self.limit:
+                raise WatchError(409, "The shared watchlist is full.")
+            at = iso(utc())
+            db.execute("INSERT INTO watchlist VALUES (?,?)", (mint, at))
+            return {"mint": mint, "added_at": at, "added": True}
+
+    @staticmethod
+    def roster(db):
+        return [dict(row) for row in db.execute("SELECT * FROM watchlist ORDER BY added_at, mint")]
+
+    @staticmethod
+    def summary(db, run):
+        if not run:
+            return None
+        counts = dict(db.execute("SELECT status, count(*) FROM observations WHERE window=? GROUP BY status",
+                                 (run["window"],)))
+        total = len(json.loads(run["roster"]))
+        errors = counts.get("error", 0)
+        status = "running" if not run["finished_at"] else (
+            "empty" if not total else "error" if errors == total else "partial" if errors else "ok")
+        return {"window": run["window"], "started_at": run["started_at"], "finished_at": run["finished_at"],
+                "status": status, "total": total, "counts": counts, "synthetic": bool(run["synthetic"])}
+
+    def read(self):
+        with self.connection() as db:
+            run = db.execute("SELECT * FROM runs ORDER BY window DESC LIMIT 1").fetchone()
+            items = self.roster(db)
+            for item in items:
+                last = db.execute("SELECT * FROM observations WHERE mint=? "
+                                  "ORDER BY window DESC LIMIT 1", (item["mint"],)).fetchone()
+                item["latest"] = ({"window": last["window"], "observed_at": last["observed_at"],
+                                   "status": last["status"], "synthetic": json.loads(last["record"])["synthetic"]}
+                                  if last else None)
+            return {"items": items, "limit": self.limit, "writable": self.writable,
+                    "interval_minutes": self.interval, "last_run": self.summary(db, run),
+                    "server_time": iso(utc())}
+
+    @staticmethod
+    def decode(row):
+        return {"window": row["window"], "observed_at": row["observed_at"], "status": row["status"],
+                **json.loads(row["record"])}
+
+    def history(self, mint, before=None, limit=30):
+        validate(mint)
+        if type(limit) is not int or not 1 <= limit <= 60 or (
+                before is not None and (type(before) is not int or not 0 < before < 2**63)):
+            raise WatchError(400, "Use a positive window cursor and a limit from 1 to 60.")
+        with self.connection() as db:
+            rows = db.execute("SELECT * FROM observations WHERE mint=? AND window<? "
+                              "ORDER BY window DESC LIMIT ?", (mint, before or 2**63-1, limit + 1)).fetchall()
+            return {"mint": mint, "observations": [self.decode(row) for row in rows[:limit]],
+                    "next_before": rows[limit-1]["window"] if len(rows) > limit else None}
+
+    def previous(self, mint):
+        with self.connection() as db:
+            row = db.execute("SELECT * FROM observations WHERE mint=? AND status!='error' "
+                             "ORDER BY window DESC LIMIT 1", (mint,)).fetchone()
+            return self.decode(row) if row else None
+
+    def active(self, item):
+        with self.connection() as db:
+            return bool(db.execute("SELECT 1 FROM watchlist WHERE mint=? AND added_at=?",
+                                   (item["mint"], item["added_at"])).fetchone())
+
+    def latest_run(self):
+        with self.connection() as db:
+            return db.execute("SELECT * FROM runs ORDER BY window DESC LIMIT 1").fetchone()
+
+    def start(self, window, at, synthetic):
+        with self.connection(write=True) as db:
+            latest = db.execute("SELECT * FROM runs ORDER BY window DESC LIMIT 1").fetchone()
+            if latest and latest["window"] >= window:
+                return latest
+            roster = self.roster(db)
+            # A reduced operator limit leaves old entries visible but cannot silently skip them.
+            for item in roster[self.limit:]:
+                item["over_limit"] = True
+            db.execute("INSERT INTO runs VALUES (?,?,NULL,?,?)", (window, at, json.dumps(roster), synthetic))
+            return db.execute("SELECT * FROM runs WHERE window=?", (window,)).fetchone()
+
+    def pending(self, run):
+        with self.connection() as db:
+            done = {r[0] for r in db.execute("SELECT mint FROM observations WHERE window=?", (run["window"],))}
+        return [item for item in json.loads(run["roster"]) if item["mint"] not in done]
+
+    def stop_reason(self, window):
+        with self.connection() as db:
+            for row in db.execute("SELECT record FROM observations WHERE window=? AND status='error'", (window,)):
+                reason = json.loads(row[0]).get("stop")
+                if reason:
+                    return reason
+
+    def save(self, run, mint, at, status, record):
+        with self.connection(write=True) as db:
+            db.execute("INSERT INTO observations VALUES (?,?,?,?,?)",
+                       (mint, run["window"], at, status,
+                        json.dumps({**record, "synthetic": bool(run["synthetic"])}, allow_nan=False)))
+
+    def finish(self, run, at):
+        with self.connection(write=True) as db:
+            db.execute("UPDATE runs SET finished_at=? WHERE window=?", (at, run["window"]))
